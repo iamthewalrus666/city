@@ -1,0 +1,84 @@
+import { chromium } from 'playwright'
+import { readFileSync } from 'node:fs'
+import assert from 'node:assert/strict'
+const browser = await chromium.launch({
+  executablePath: process.env.CHROME || '/usr/bin/chromium',
+  args: ['--no-sandbox', '--enable-unsafe-swiftshader'],
+})
+try {
+  const page = await browser.newPage({
+    hasTouch: true,
+    isMobile: true,
+    viewport: { width: 667, height: 375 },
+  })
+  await page.addInitScript(() => {
+    window.requestAnimationFrame = (f) => (window.nextFrame = f)
+  })
+  await page.route('http://astra.test/', (r) =>
+    r.fulfill({ contentType: 'text/html', body: readFileSync('AstraCity.html') }),
+  )
+  await page.goto('http://astra.test/')
+  await page.tap('#start', { force: true })
+  const c = await page.context().newCDPSession(page)
+  const touch = (type, ...touchPoints) => c.send('Input.dispatchTouchEvent', { type, touchPoints })
+  const run = () =>
+    page.evaluate(() => {
+      window.clock ??= performance.now()
+      window.nextFrame((window.clock += 100))
+      return window.pos
+    })
+  // Capture the player coordinates used to centre the minimap after each real simulation update.
+  await page.evaluate(() => {
+    window.dragCount = 0
+    document.querySelector('#stick').addEventListener('pointermove', () => window.dragCount++)
+    const ctx = document.querySelector('#map').getContext('2d')
+    const translate = ctx.translate.bind(ctx)
+    ctx.translate = (x, z) => {
+      if (x !== 100 || z !== 100) window.pos = { x: -x, z: -z }
+      translate(x, z)
+    }
+  })
+  let prev = await run()
+  for (const [width, height] of [
+    [667, 375],
+    [390, 844],
+    [1180, 820],
+    [820, 1180],
+  ]) {
+    await page.setViewportSize({ width, height })
+    await page.waitForTimeout(150)
+    const r = await page.locator('#stick').boundingBox()
+    const start = { x: r.x + r.width / 2, y: r.y + r.height * 0.66, id: 1 }
+    await touch('touchStart', start)
+    const moves = []
+    // Hold the lower half of the thumb pad, then drag a small circle without lifting.
+    for (let i = 0; i < 12; i++) {
+      const angle = (i * Math.PI) / 6,
+        dx = Math.sin(angle),
+        dz = -Math.cos(angle)
+      const before = await page.evaluate(() => window.dragCount)
+      await touch('touchMove', {
+        id: 1,
+        x: start.x + dx * r.width * 0.14,
+        y: start.y + dz * r.width * 0.14,
+      })
+      await page.waitForFunction((n) => window.dragCount > n, before, { polling: 15, timeout: 2500 })
+      const pos = await run()
+      const x = pos.x - prev.x,
+        z = pos.z - prev.z
+      moves.push([Math.round((Math.atan2(x, -z) * 180) / Math.PI), Math.hypot(x, z)])
+      prev = pos
+    }
+    await touch('touchEnd')
+    console.log(width, 'movement angles (°)', moves.map((v) => v[0]).join(', '))
+    moves.forEach(([angle, dist], i) => {
+      assert(
+        dist > 0.15 && Math.cos(((angle - i * 30) * Math.PI) / 180) > 0.995,
+        'wrong direction at ' + i * 30 + ' degrees',
+      )
+    })
+    assert.deepEqual(await run(), prev)
+  }
+} finally {
+  await browser.close()
+}

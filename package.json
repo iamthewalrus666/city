@@ -1,0 +1,27 @@
+{
+  "name": "astra-city",
+  "version": "2.0.1",
+  "description": "",
+  "scripts": {
+    "test": "npm run sim && node test.mjs && node mobile-test.mjs && node movement-test.mjs",
+    "dev": "vite",
+    "build": "vite build && node bundle.mjs",
+    "check": "tsc",
+    "sim": "node simulation-test.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "dependencies": {
+    "@fontsource/cinzel": "^5.3.1",
+    "@types/three": "^0.187.0",
+    "playwright": "^1.66.0",
+    "three": "^0.187.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.4"
+  },
+  "devDependencies": {
+    "prettier": "^3.10.3"
+  }
+}
