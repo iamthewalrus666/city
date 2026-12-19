@@ -1,5 +1,5 @@
 // Station coordinates are in game metres, north is -z, east +x.
-export type Pos = { x: number; z: number }
+export type Pos = { x: number; z: number; stair?: Link }
 export type Person = Pos & {
   yaw: number
   walk: number
@@ -18,9 +18,9 @@ const { abs, min, max, cos, sin, atan2, round } = Math
 export const spawn = pt(0, 6.25)
 export const defaultPitch = 0.115
 export const gates = [
-  { name: '北改札口', en: 'North', x: 0, z: -19, axis: 'z', sign: -1, lanes: 5 },
+  { name: '北改札口', en: 'North', x: 0, z: -22.8, axis: 'z', sign: -1, lanes: 5 },
   { name: '南改札口', en: 'South', x: -6, z: 19, axis: 'z', sign: 1, lanes: 4 },
-  { name: '東改札口', en: 'East', x: 18, z: 17, axis: 'x', sign: 1, lanes: 4 },
+  { name: '東改札口', en: 'East', x: 18, z: 18, axis: 'x', sign: 1, lanes: 4 },
   { name: '南東改札口', en: 'Southeast', x: 13, z: 48, axis: 'z', sign: 1, lanes: 2 },
 ] as const
 export type Gate = (typeof gates)[number]
@@ -33,8 +33,8 @@ export const lateral = (g: Gate, p: Pos) => (g.axis === 'x' ? p.z - g.z : p.x - 
 export const outline = [
   [-33, -14],
   [-23, -14],
-  [-23, -25],
-  [32, -25],
+  [-23, -28.8],
+  [32, -28.8],
   [32, -4],
   [18, -4],
   [18, 10],
@@ -49,7 +49,7 @@ export const outline = [
   [-33, 16],
 ]
 export const hall = [
-  rect(4.5, -19.5, 55, 11),
+  rect(4.5, -21.4, 55, 14.8),
   rect(-0.5, -9, 65, 10),
   rect(-7.5, 3, 51, 14),
   rect(1.5, 13, 69, 6),
@@ -60,7 +60,7 @@ export const hall = [
 export const pillars = [-6.6, 6.6]
   .flatMap((x) => [-6, 6].map((z) => pt(x, z)))
   .concat(
-    pt(-19, -6.6),
+    pt(-19, -7.55),
     pt(-19, 3.5),
     pt(-20, 11),
     pt(-7, 12),
@@ -70,7 +70,7 @@ export const pillars = [-6.6, 6.6]
     pt(15, -10),
     pt(23, -10),
     pt(25, 20),
-    pt(-10, 14),
+    pt(-11, 11),
   )
 export const seats = [pt(-3, -2.4), pt(3, -2.4), pt(-3, 2.4), pt(3, 2.4)]
 export const planters = [
@@ -79,43 +79,140 @@ export const planters = [
   rect(0, -1.75, 3.1, 1.1),
   rect(0, 1.75, 3.1, 1.1),
 ]
-export const platformNames = { 12: '1・2　神戸三宮方面', 34: '3・4　大阪梅田方面', 67: '6・7　宝塚方面' }
+export const platformNames = {
+  outside: '南東口　改札外',
+  1: '1　降車専用',
+  12: '1・2　神戸三宮方面',
+  34: '3・4　大阪梅田方面',
+  67: '6・7　宝塚方面',
+}
 export type Line = keyof typeof platformNames
-// 1F is a separate playable plane. Its coordinates are offset north to keep collision and paths unambiguous.
+// Keep the two navigation grids disjoint, but render them in one continuous space.
+export const floorHeight = 5.36,
+  floorOffset = 95.7
 export const lower = (p: Pos) => p.z < -60
-export const zone = (p: Pos) => (!lower(p) ? 0 : p.z < -110 ? 67 : p.z < -98 ? 34 : 12)
+export const zone = (p: Pos) =>
+  !lower(p) ? 0 : p.z < -110 ? 67 : p.z < -98 ? 34 : p.z < -86 ? 12 : p.x > 27 ? ('outside' as const) : 1
 export const decks = [
   rect(0, -92, 80, 8),
   rect(0, -104, 80, 8),
-  rect(2, -116, 48, 9),
+  rect(5, -116, 70, 9),
   rect(5, -135.5, 19, 33),
+  rect(-6.5, -80, 67, 8),
+  rect(36, -78.5, 18, 11),
 ]
-function link(line: Line, x: number, z: number, dir: number, lx: number, lz: number, lift = false) {
-  const w = lift ? 2.4 : 5.6,
-    d = lift ? 2.45 : 2.65
+export const flightSteps = 16,
+  tread = 0.27,
+  landing = 1.35,
+  flight = flightSteps * tread
+export const run = 2 * flight + landing
+const opening = 6.2
+export const escalatorSpeed = 1.45
+// dir points out of the stairwell onto the concourse. The lower mouth faces the other way.
+function link(
+  code: string,
+  line: Line,
+  lip: number,
+  z: number,
+  dir: number,
+  kind: 'stairs' | 'lift' | 'up' | 'down' = 'stairs',
+) {
+  const lift = kind === 'lift',
+    moving = kind === 'up' || kind === 'down'
+  const w = lift ? 2.4 : moving ? 5.38 : opening,
+    length = lift ? w : run,
+    d = moving ? 2.1 : 2.45
+  const foot = lip - dir * length
   return {
+    code,
     line,
+    kind,
     lift,
+    moving,
     dir,
-    top: rect(x, z, w, d),
-    base: rect(lx, lz, w, d),
-    entry: pt(x + dir * (w / 2 + 1.18), z),
-    exit: pt(lx - dir * (w / 2 + 1.18), lz + 2.15),
+    lip,
+    foot,
+    top: rect(lip - (dir * w) / 2, z, w, d),
+    base: rect((lip + foot) / 2, z - floorOffset, length, d),
+    entry: pt(lip + dir * 1.05, z),
+    exit: pt(foot - dir * 1.05, z - floorOffset),
   }
 }
+export type Link = ReturnType<typeof link>
 export const links = [
-  link(34, -12.5, -6.65, 1, -12.5, -104),
-  link(12, -12.5, 3.5, 1, -12.5, -92),
-  link(67, 11.7, -6.65, -1, 12, -116),
-  link(67, -7.8, -15.4, 1, -8, -116),
-  link(12, -23, 3.5, 1, -23, -92, true),
-  link(34, -23, -6.65, 1, -23, -104, true),
-  link(67, 8.7, -16.5, 1, 5, -117, true),
+  link('E', 34, -9.1, -7.55, 1),
+  link('O', 34, 8.65, -7.55, -1),
+  link('F', 12, -9.1, 3.65, 1),
+  link('P', 12, 8.65, 3.65, -1),
+  link('D', 67, -4.75, -17.3, 1),
+  link('N', 67, 13.45, -17.3, -1),
+  link('G', 1, -9.2, 13.75, 1),
+  link('Q', 1, 10.1, 13.75, -1),
+  link('S', 'outside', 27.8, 13.75, -1),
+  link('1', 34, -22.54, -7.55, 1, 'lift'),
+  link('2', 12, -22.54, 3.65, 1, 'lift'),
+  link('3', 67, 8.05, -17.3, -1, 'lift'),
+  link('A', 34, -27.1, -7.55, 1, 'up'),
+  link('B', 12, -27.1, 3.65, 1, 'up'),
+  link('C', 1, -27.1, 13.75, 1, 'up'),
+  link('西', 67, -16.85, -17.3, 1, 'up'),
+  link('K', 67, 4.15, -20.76, -1, 'down'),
+  link('R', 67, 26.4, -17.3, -1, 'up'),
 ]
-export const stairs = links.map((l) => l.top)
+export const flights = links.filter((l) => !l.lift)
 export const lowerStairs = links.map((l) => l.base)
 export function nearLink(p: Pos) {
-  return links.find((l) => dist(p, lower(p) ? l.exit : l.entry) < 1.75)
+  return p.stair ? undefined : links.find((l) => l.lift && dist(p, lower(p) ? l.exit : l.entry) < 1.45)
+}
+export const progress = (p: Pos, l: Link) => (l.lip - p.x) * l.dir
+export function drop(l: Link, s: number) {
+  const d = max(0, min(run, s))
+  return l.moving
+    ? (floorHeight * d) / run
+    : (floorHeight * (min(flight, d) + max(0, d - flight - landing))) / (2 * flight)
+}
+export function worldPoint(p: Pos) {
+  return {
+    x: p.x,
+    y: p.stair ? -drop(p.stair, progress(p, p.stair)) : lower(p) ? -floorHeight : 0,
+    z: p.z + (lower(p) ? floorOffset : 0),
+  }
+}
+export function mapPoint(p: Pos) {
+  return p.stair && progress(p, p.stair) > run / 2 ? pt(p.x, p.z - floorOffset) : p
+}
+// Only enter through a mouth. Keep the walking surface, including the landing,
+// in world coordinates until both feet clear the end of the flight.
+function onSteps(p: Pos, dx: number, dz: number, dt: number) {
+  if (!p.stair) {
+    const down = lower(p)
+    const l = flights.find((l) => {
+      if (l.moving && down !== (l.kind === 'up')) return false
+      const d = down ? progress(p, l) - run : -progress(p, l)
+      const approach = dx * l.dir * (down ? 1 : -1)
+      return (
+        approach > 0 &&
+        d >= 0 &&
+        d - approach <= 0.29 &&
+        abs(p.z - (down ? l.base : l.top).z) < l.top.d / 2 - 0.24
+      )
+    })
+    if (!l) return false
+    if (down) p.z += floorOffset
+    p.stair = l
+  }
+  const l = p.stair
+  const w = l.top.d / 2 - 0.38
+  p.z = l.top.z + max(-w, min(w, p.z + dz - l.top.z))
+  const direction = l.kind === 'up' ? l.dir : -l.dir
+  if (l.moving) dx = direction * (escalatorSpeed * dt + max(0, dx * direction) * 0.65)
+  p.x += dx
+  const s = progress(p, l)
+  if (s < -0.3 || s > run + 0.3) {
+    if (s > run) p.z -= floorOffset
+    p.stair = undefined
+  }
+  return true
 }
 function shop(
   x: number,
@@ -132,18 +229,18 @@ function shop(
 export type Shop = ReturnType<typeof shop>
 // Number order follows the official Hankyu/Hanshin floor directory.
 export const shops = [
-  shop(-28.3, -10.1, 8.6, 3.8, 'S', '551 蓬莱', 'PORK BUNS', '#992537'),
+  shop(-28.3, -11.1, 8.6, 3.8, 'S', '551 蓬莱', 'PORK BUNS', '#992537'),
   shop(-29.25, 7.45, 6.5, 4.4, 'E', 'タリーズコーヒー', 'COFFEE', '#254c42'),
   shop(-20, -12, 4, 2.6, 'S', 'ビアードパパ', 'CREAM PUFFS', '#995224'),
   shop(-16.6, -12.1, 2.7, 2.5, 'S', 'ローソン', 'LAWSON', '#1270a4'),
-  shop(-16.65, -6.65, 2.6, 2.8, 'W', 'モロゾフ', 'MOROZOFF', '#734630'),
-  shop(-16.65, 3.5, 2.6, 2.8, 'W', 'ア・ラ・カンパーニュ', 'PATISSERIE', '#914836'),
+  shop(-16.65, -7.55, 2.6, 2.8, 'W', 'モロゾフ', 'MOROZOFF', '#734630'),
+  shop(-16.65, 3.65, 2.6, 2.8, 'W', 'ア・ラ・カンパーニュ', 'PATISSERIE', '#914836'),
   shop(-12.9, -15.7, 3.4, 2.7, 'S', '柿の葉すし', 'SUSHI', '#426247'),
   shop(-12.5, 1.21, 5.3, 1.6, 'N', 'ザ・シーズン', 'THE SEASON', '#79415b'),
-  shop(-12.4, 16.9, 5.8, 5.6, 'E', 'ブックファースト', 'BOOKS', '#243e5a'),
+  shop(-12.4, 17.7, 5.8, 5.1, 'E', 'ブックファースト', 'BOOKS', '#243e5a'),
   shop(9.65, -13.2, 2.9, 2.8, 'W', '本わらび餅の江戸屋', 'WARABI MOCHI', '#4c5534'),
-  shop(14, -20.7, 6.4, 2.9, 'N', 'ローソン', 'LAWSON', '#1470b2'),
-  shop(19.6, -20.7, 4.6, 2.9, 'N', 'モバイル修理救急便', 'PHONE REPAIR', '#24657c'),
+  shop(14, -24.5, 6.4, 2.9, 'N', 'ローソン', 'LAWSON', '#1470b2'),
+  shop(19.6, -24.5, 4.6, 2.9, 'N', 'モバイル修理救急便', 'PHONE REPAIR', '#24657c'),
   shop(11, 8.1, 4.8, 4.6, 'W', 'アドレス', 'ADDRESS', '#873c52'),
   shop(4, 22.25, 5, 4.8, 'W', 'ファレットフルール', 'FLOWERS', '#246454'),
 ]
@@ -156,21 +253,11 @@ export const lowerShops = [
   shop(9, -119, 4.6, 2.5, 'S', '若菜そば', 'SOBA', '#6c452e'),
 ]
 export const offices = [
-  rect(5.9, -18.15, 4, 1.7),
-  rect(16.75, 22.1, 2.45, 3.7),
-  rect(13.15, 1, 9.3, 5.35),
-  rect(15.85, 7, 3.8, 6.4),
+  rect(5.1, -22.3, 2.35, 0.96),
+  rect(16.75, 23, 2.45, 3.7),
+  rect(13.15, -0.2, 9.3, 4.8),
+  rect(15.85, 7.6, 3.8, 5.3),
   rect(-29.45, -2.1, 6.5, 5.5),
-]
-export const escalators = [
-  rect(-29, -6.65, 5.9, 2.7),
-  rect(-29, 3.5, 5.9, 2.7),
-  rect(-29, 11, 5.9, 2.8),
-  rect(-12.5, 11, 5.6, 2.3),
-  rect(-18, -15.7, 5.4, 2.7),
-  rect(21, -14.8, 5.6, 2.65),
-  rect(28, -15, 5.6, 2.65),
-  rect(30, 13.8, 5.6, 2.65),
 ]
 export const edges = outline.map(([x, z], i) => {
   const [xx, zz] = outline[(i + 1) % outline.length]
@@ -188,15 +275,19 @@ export const machines = gates.map((g) => {
   return rect(p.x, p.z, 0.89, 0.73)
 })
 export const platformColumns = Array.from({ length: 6 }, (_, i) => pt(10.2, 23 + i * 4.2))
-export const lowerColumns = [-92, -104]
-  .flatMap((z) => [-36, -29, -19, -6, 3, 12, 21, 30, 36].map((x) => pt(x, z)))
+export const lowerColumns = [-92, -104, -80]
+  .flatMap((z) => [-6, 3, 23, 30, 36].map((x) => pt(x, z)))
   .concat(pt(-17, -116), pt(18, -116), pt(0, -124), pt(10, -124), pt(0, -139), pt(10, -139))
-export const lowerBenches = [-92, -104].flatMap((z) => [
-  rect(-32, z, 3, 0.9),
-  rect(7.5, z, 3, 0.9),
+export const lowerBenches = [-92, -104, -80].flatMap((z) => [
+  rect(-3, z, 3, 0.9),
+  rect(6.3, z, 3, 0.9),
   rect(25, z, 3, 0.9),
 ])
+export const exitDivider = rect(27, -78.5, 0.32, 11)
 const downstairs = [
+  exitDivider,
+  rect(38, -92, 0.16, 3.5),
+  rect(38, -104, 0.16, 3.5),
   ...lowerShops,
   ...lowerStairs,
   ...lowerBenches,
@@ -216,7 +307,7 @@ const tall = [
 const walls = [
   ...tall,
   ...links.filter((l) => !l.lift).map((l) => l.top),
-  ...escalators,
+
   ...planters,
   rect(0, 0, 7.1, 4.4),
   ...seats.map((p) => rect(p.x, p.z, 2, 0.68)),
@@ -345,7 +436,7 @@ const person = (p: Pos, role: Person['role'], yaw = 0): Person => ({
 })
 const walkers = [pt(-5, -9), pt(4.8, -10), pt(-5, 9), pt(6, 10)]
 export class Station {
-  player = { ...spawn, yaw: 0, walk: 0 }
+  player: Pos & { yaw: number; walk: number } = { ...spawn, yaw: 0, walk: 0 }
   camera = 0
   pitch = defaultPitch
   time = 0
@@ -405,7 +496,7 @@ export class Station {
     const n = this.passengers
       .filter((n) => dist(n, this.player) < 2 && line(this.player, n, 0.04))
       .sort((a, b) => dist(a, this.player) - dist(b, this.player))[0]
-    if (!n) return
+    if (!n || this.player.stair) return
     this.player.yaw = atan2(this.player.x - n.x, this.player.z - n.z)
     n.hit = 1.6
     n.phone = false
@@ -414,7 +505,7 @@ export class Station {
     if (this.phase !== 'calm') return
     this.phase = 'responding'
     this.victim = n
-    const desk = dist(n, pt(4.7, -16)) < dist(n, pt(14.6, 21)) ? pt(4.7, -16) : pt(14.6, 21)
+    const desk = dist(n, pt(3.2, -20.35)) < dist(n, pt(14.6, 21)) ? pt(3.2, -20.35) : pt(14.6, 21)
     this.staff = person(desk, 'staff')
     this.route = routeTo(this.staff, n)
     this.announce('駅員が向かっています')
@@ -455,8 +546,9 @@ export class Station {
       this.timer = 10 + this.random() * 4
       this.announce('通報済み　警察が向かっています', 3)
     } else if (this.phase === 'called' && this.timer <= 0) {
-      const entries = [pt(0, -24), pt(-6, 24), pt(22, 17), pt(13, 53)]
-      const target = lower(this.player) ? this.lastLink!.entry : this.player
+      const entries = [pt(0, -27.7), pt(-6, 24), pt(22, 17), pt(13, 53)]
+      const target =
+        this.player.stair?.entry ?? (lower(this.player) ? this.lastLink!.entry : this.player)
       entries.sort((a, b) => dist(a, target) - dist(b, target))
       this.officer = person(entries[0], 'police')
       this.phase = 'pursuit'
@@ -464,24 +556,61 @@ export class Station {
       this.onSound(710, 0.35)
       this.announce('警察官「止まりなさい！」')
     } else if (this.phase === 'pursuit' && this.officer) {
+      const o = this.officer,
+        p = this.player
       this.replan -= dt
-      if (this.replan <= 0) {
-        const o = this.officer
-        let target: Pos = this.player
-        if (zone(o) !== zone(this.player)) {
-          const upstairs = !lower(o)
-          const l = upstairs ? this.lastLink! : links.find((l) => l.line === zone(o))!
-          target = upstairs ? l.entry : l.exit
-          if (dist(o, target) < 0.8) {
-            Object.assign(o, upstairs ? l.exit : l.entry)
-            target = zone(o) === zone(this.player) ? this.player : this.lastLink!.entry
-          }
+      const targetLine = p.stair?.line ?? zone(p)
+      const current = zone(o)
+      // On a flight the officer can turn around if the player doubles back.
+      if (o.stair) {
+        const l = o.stair
+        const direction = p.stair === l ? Math.sign(p.x - o.x) : targetLine === l.line ? -l.dir : l.dir
+        o.walk = 5.5
+        o.yaw = (-direction * Math.PI) / 2
+        onSteps(o, direction * dt * o.walk, p.stair === l ? max(-dt * 2, min(dt * 2, p.z - o.z)) : 0, dt)
+        this.replan = 0
+      } else {
+        const crossing = current !== targetLine || p.stair !== undefined
+        let target: Pos = p
+        let passage: Link | undefined
+        if (crossing) {
+          const platform = current || targetLine
+          const end = (l: Link) => (current ? l.exit : l.entry)
+          const candidates = flights.filter((l) => !l.moving && l.line === platform)
+          passage =
+            p.stair && !p.stair.moving && p.stair.line === platform
+              ? p.stair
+              : candidates.sort(
+                  (a, b) =>
+                    dist(o, end(a)) +
+                    dist(p, current ? a.entry : a.exit) -
+                    dist(o, end(b)) -
+                    dist(p, current ? b.entry : b.exit),
+                )[0]
+          target = end(passage)
         }
-        this.route = routeTo(o, target)
-        this.replan = 0.65
+        if (passage && dist(o, target) < 1.18 && abs(o.z - target.z) < 0.55) {
+          o.walk = 5.5
+          const direction = current ? passage.dir : -passage.dir
+          o.yaw = (-direction * Math.PI) / 2
+          const dx = direction * dt * o.walk
+          if (!onSteps(o, dx, 0, dt)) slide(o, dx, 0)
+          this.replan = 0
+        } else {
+          if (this.replan <= 0) {
+            this.route = routeTo(o, target)
+            this.replan = 0.5
+          }
+          this.advance(o, dt, 5.5)
+        }
       }
-      this.advance(this.officer, dt, 5.5)
-      if (dist(this.officer, this.player) < 1.2 && line(this.officer, this.player, 0.08)) {
+      const a = worldPoint(o),
+        b = worldPoint(p)
+      const near = Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) < 1.2
+      if (
+        near &&
+        (p.stair || o.stair ? !p.stair || !o.stair || p.stair === o.stair : line(o, p, 0.08))
+      ) {
         this.phase = 'caught'
         this.timer = 3
         this.officer.walk = this.player.walk = 0
@@ -531,8 +660,15 @@ export class Station {
     }
     p.walk = min(4.3, magnitude)
     if (p.walk > 0.1 && this.punch < 0.15) p.yaw = atan2(-dx, -dz)
-    walkInCrowd(p, dx * dt, dz * dt, this.passengers)
-    if (!lower(p))
+    const stair = p.stair
+    if (onSteps(p, dx * dt, dz * dt, dt)) {
+      if (p.stair?.moving) p.yaw = (-(p.stair.kind === 'up' ? 1 : -1) * p.stair.dir * Math.PI) / 2
+      if (stair && !p.stair) {
+        this.lastLink = stair
+        this.replan = 0
+      }
+    } else walkInCrowd(p, dx * dt, dz * dt, this.passengers)
+    if (!lower(p) && !p.stair && !stair)
       for (const gate of gates) {
         const before = fromGate(gate, origin),
           after = fromGate(gate, p)

@@ -4,6 +4,14 @@ import { bindPad } from './pad'
 import {
   Station,
   nearLink,
+  flights,
+  worldPoint,
+  mapPoint,
+  floorHeight,
+  floorOffset,
+  drop,
+  progress,
+  run,
   lower,
   zone,
   lowerColumns,
@@ -11,7 +19,7 @@ import {
   lowerShops,
   lowerBenches,
   platformNames,
-  escalators,
+  exitDivider,
   hall,
   decks,
   rect,
@@ -66,7 +74,8 @@ export function initStation(tone: Sound) {
       (mobile
         ? '左の丸を全方向にドラッグ、または外周の矢印を押し続けて移動。画面をスワイプして視点移動。◎で正面に戻ります。パンチは右下のボタンです。'
         : 'WASD で移動。ドラッグか左右キーで視点を回転。J または左クリックでパンチ。Esc で一時停止。') +
-      '<br><br>改札は近づくと自動で開きます。案内図を押すと拡大します。青い印の近くで階を移動できます。'
+      '<br><br>改札は近づくと自動で開きます。案内図を押すと拡大し、1Fと2Fを切り替えられます。階段は青い印からそのまま歩いて昇り降りできます。緑は一方向のエスカレーターです。エレベーターは扉の前で' +
+      (mobile ? '行先をタップ。' : 'F キー。')
     $('station-actions').hidden = hud.hidden
     $('continue').textContent = hud.hidden ? '戻る' : '再開'
     dialog.showModal()
@@ -117,13 +126,24 @@ export function initStation(tone: Sound) {
       keys.clear()
       view = -1
     }
+    const floorButton = $('plan-floor')
+    let showGround = false
+    function drawPlan() {
+      floorButton.textContent = showGround ? '↑ 2Fを見る' : '↓ 1Fを見る'
+      map(plan, sim, full, showGround)
+    }
+    floorButton.onclick = () => {
+      showGround = !showGround
+      drawPlan()
+    }
     function toggle() {
       release()
       full = !full
       hud.classList.toggle('full', full)
       plan.setAttribute('aria-expanded', String(full))
       plan.width = plan.height = full ? 800 : 224
-      map(plan, sim, full)
+      showGround = lower(mapPoint(sim.player))
+      drawPlan()
     }
     plan.onclick = toggle
     plan.onkeydown = (e) => {
@@ -247,20 +267,56 @@ export function initStation(tone: Sound) {
       station.update(dt)
       // Clip the boom against pillars and walls while keeping the clock in frame.
       const p = sim.player
-      const angle = sim.camera
+      const center = worldPoint(p),
+        angle = sim.camera
       const reach = mobile && camera.aspect < 0.8 ? 4 : 3.6
-      let arm = 0.34
-      for (let d = 0.36; d <= reach; d += 0.12) {
-        const x = p.x + sin(angle) * d,
-          z = p.z + cos(angle) * d
-        if (!cameraClear({ x, z }, 1.38 + d * Math.tan(sim.pitch))) break
+      // Keep the boom inside the open mouth until the camera itself has
+      // crossed the threshold. A lower-floor collision box spans the whole stair.
+      const stair =
+        p.stair ??
+        (lower(p)
+          ? flights.find(
+              (l) =>
+                abs(p.z - l.base.z) < l.base.d / 2 - 0.18 &&
+                progress(p, l) >= run &&
+                progress(p, l) < run + reach,
+            )
+          : undefined)
+      const influence = stair
+        ? min(
+            1,
+            max(0, (progress(p, stair) + 0.3) / 1.36),
+            max(0, (run + reach - progress(p, stair)) / reach),
+          )
+        : 0
+      // Look down the flight on descent, and up towards the daylight on ascent.
+      const slope = stair ? sin(angle) * stair.dir : 0
+      const tilt = max(-0.34, min(0.92, sim.pitch + slope * 0.44 * influence))
+      const sideView = stair ? (1 - abs(slope)) * influence : 0
+      const head = 1.38 + sideView * 0.91
+      const at = 1.5 - sideView * 0.49
+      const height = (d: number) => center.y + min(4.02, max(0.48, head + d * Math.tan(tilt)))
+      let arm = 0.2
+      for (let d = 0.23; d <= reach; d += 0.11) {
+        const x = center.x + sin(angle) * d,
+          z = center.z + cos(angle) * d
+        const y = height(d)
+        if (stair) {
+          const s = progress({ x, z }, stair)
+          if (s > 0 && s < run + 0.16) {
+            if (y < 1.21 && abs(z - stair.top.z) > stair.top.d / 2 - 0.19) break
+            if (s > stair.top.w - 0.17 && y > -0.81) break
+            if (y < -drop(stair, s) + 0.27) break
+          } else if (s >= run) {
+            if (!cameraClear({ x, z: z - floorOffset }, y + floorHeight)) break
+          } else if (!cameraClear({ x, z }, y)) break
+        } else if (!cameraClear({ x, z: p.z + cos(angle) * d }, y - center.y)) break
         arm = d
       }
       cameraArm = Math.min(arm, T.MathUtils.damp(cameraArm, arm, 10, dt))
       arm = cameraArm
-      const elevation = min(4.44, max(0.37, 1.38 + arm * Math.tan(sim.pitch)))
-      camera.position.set(p.x + sin(angle) * arm, elevation, p.z + cos(angle) * arm)
-      camera.lookAt(p.x, 1.5, p.z)
+      camera.position.set(center.x + sin(angle) * arm, height(arm), center.z + cos(angle) * arm)
+      camera.lookAt(center.x, center.y + at, center.z)
       if (sim.flash > 0) camera.position.y += sin(sim.time * 160) * sim.flash * 0.26
       if (sim.time - lastMap > 0.06 || sim.time < lastMap || lastMap < 0) {
         map(plan, sim, false)
@@ -275,15 +331,21 @@ export function initStation(tone: Sound) {
         if (level.textContent !== text) level.textContent = text
       }
       const line = zone(p)
-      const place = line
-        ? '1F　' + platformNames[line]
-        : sim.inside
-          ? p.z > 19
-            ? '5号線　今津方面'
-            : Math.hypot(p.x, p.z) < 8
-              ? 'カリヨンの鐘'
-              : '2階　改札内'
-          : '改札外　' + sim.lastGate
+      const place = p.stair
+        ? (p.stair.moving ? (p.stair.kind === 'up' ? '上り専用' : '下り専用') : '階段') +
+          ' ' +
+          p.stair.code +
+          '　' +
+          platformNames[p.stair.line]
+        : line
+          ? '1F　' + platformNames[line]
+          : sim.inside
+            ? p.z > 19
+              ? '5号線　今津方面'
+              : Math.hypot(p.x, p.z) < 8
+                ? 'カリヨンの鐘'
+                : '2階　改札内'
+            : '改札外　' + sim.lastGate
       if ($('place').textContent !== place) $('place').textContent = place
       $('news').hidden = sim.ttl <= 0
       if ($('news').textContent !== sim.message) $('news').textContent = sim.message
@@ -297,25 +359,25 @@ export function initStation(tone: Sound) {
         caught: '確保',
       }[sim.phase]
       if ($('report').textContent !== report) $('report').textContent = report
-      pose(sim.time, arm > 1.4, camera)
+      pose(sim.time, arm > 1.4 || (p.stair !== undefined && arm > 0.62 && sideView > 0.45), camera)
       renderer.render(scene, camera)
     }
     requestAnimationFrame(frame)
   }
 }
-function map(canvas: HTMLCanvasElement, sim: Station, full: boolean) {
+function map(canvas: HTMLCanvasElement, sim: Station, full: boolean, floor?: boolean) {
   const c = canvas.getContext('2d')!,
     n = canvas.width,
-    p = sim.player,
-    down = lower(p)
+    p = mapPoint(sim.player),
+    down = floor ?? lower(p)
   c.fillStyle = '#10233d'
   c.fillRect(0, 0, n, n)
   c.save()
   c.translate(n / 2, n / 2)
   if (!full) c.rotate(sim.camera)
-  const scale = n / (full ? 94 : 43)
+  const scale = n / (full ? 100 : 43)
   c.scale(scale, scale)
-  c.translate(full ? 0 : -p.x, full ? (down ? 118 : -13) : -p.z)
+  c.translate(full ? 0 : -p.x, full ? (down ? 117 : -11.4) : -p.z)
   function blocks(objects: Rect[], color: string) {
     c.fillStyle = color
     for (const b of objects) c.fillRect(b.x - b.w / 2, b.z - b.d / 2, b.w, b.d)
@@ -340,17 +402,17 @@ function map(canvas: HTMLCanvasElement, sim: Station, full: boolean) {
     c.fillText(str, x, z)
   }
   if (full) {
-    const z = down ? -159 : -28
+    const z = down ? -159 : -31
     label(-42, z, '駅案内　' + (down ? '1F' : '2F'), 3.8)
     label(42, z, '北 ↑', 3.45, '#fff0c9', 'right')
   }
   if (!down) {
     blocks(hall, '#f8e8ca')
     blocks(
-      [rect(4.5, -22, 55, 6), rect(-5, 22, 24, 6), rect(27, 18, 18, 16), rect(13, 51.5, 12, 7)],
+      [rect(4.5, -25.8, 55, 6), rect(-5, 22, 24, 6), rect(27, 18, 18, 16), rect(13, 51.5, 12, 7)],
       '#a5b9c2',
     )
-    blocks([...dividers, ...barriers, ...offices, ...machines, ...escalators], '#56687c')
+    blocks([...dividers, ...barriers, ...offices, ...machines], '#56687c')
     blocks(shops, '#bc8055')
     blocks(planters, '#54816c')
     for (const b of [...pillars, ...platformColumns]) dot(b, '#53657b', 0.45)
@@ -367,7 +429,7 @@ function map(canvas: HTMLCanvasElement, sim: Station, full: boolean) {
     dot({ x: 0, z: 0 }, '#db9626', 1.5)
     for (const a of sim.passengers) dot(a, '#6b795d', 0.42)
     if (full) {
-      label(0, -21, '北改札口', 2.8, '#0b2944', 'center')
+      label(0, -25, '北改札口', 2.8, '#0b2944', 'center')
       label(-6, 23.4, '南改札口', 2.8, '#0b2944', 'center')
       label(26, 19, '東改札口', 2.8, '#0b2944', 'center')
       label(22, 49, '南東改札口')
@@ -378,30 +440,68 @@ function map(canvas: HTMLCanvasElement, sim: Station, full: boolean) {
       label(-42, 44, '店・売店', 2.7)
       dot({ x: -44, z: 43 }, '#bc8055', 1.2)
       label(-42, 51, '階段・エレベーター', 2.7)
+      dot({ x: -44, z: 56 }, '#168464', 1.2)
+      label(-42, 57, 'エスカレーター', 2.7)
+      label(22, -1, '6・7　宝塚', 2.6)
+      label(22, 3, '3・4　大阪梅田', 2.6)
+      label(22, 7, '1・2　神戸三宮', 2.6)
       dot({ x: -44, z: 50 }, '#126799', 1.2)
     }
   } else {
     blocks(decks, '#e2ddcd')
+    blocks([decks[5]], '#a5b9c2')
+    blocks([exitDivider], '#384962')
     blocks(lowerShops, '#bc8055')
     blocks(lowerBenches, '#386d6e')
     for (const a of lowerColumns) dot(a, '#697476', 0.47)
     if (full) {
       label(17, -139, '6・7   宝塚方面', 3.1)
-      label(0, -109.25, '3・4   大阪梅田方面', 3, '#fff0c9', 'center')
+      label(0, -108.7, '3・4   大阪梅田方面', 2.7, '#fff0c9', 'center')
       label(0, -97, '1・2   神戸三宮方面', 3, '#fff0c9', 'center')
-      label(-43, -81, '青い印から 2F へ', 3.2)
+      label(36, -75.5, '南東口', 2.65, '#0b2944', 'center')
+      label(0, -85, '1　降車専用', 2.8, '#fff0c9', 'center')
+      label(-43, -70, '青　階段・エレベーター　 緑　エスカレーター', 2.65)
     }
   }
   for (const l of links) {
     const b = down ? l.base : l.top
     const a = down ? l.exit : l.entry
-    blocks([b], '#596c83')
-    dot(a, '#126799', full ? 1.68 : 0.91)
-    if (full) label(a.x, a.z + 0.81, l.lift ? '↕' : down ? '↑' : '↓', 2.33, '#fff', 'center')
+    blocks([b], l.moving ? '#337460' : '#415b74')
+    dot(a, l.moving ? '#168464' : '#126799', full ? 1.38 : 0.91)
+    if (full) {
+      if (!l.lift)
+        label(
+          b.x,
+          b.z + 0.68,
+          down
+            ? l.code
+            : l.line === 'outside'
+              ? '出口'
+              : l.line === 1
+                ? '降車'
+                : String(l.line).split('').join('·'),
+          1.98,
+          '#fff',
+          'center',
+        )
+      label(
+        a.x,
+        a.z + 0.68,
+        l.lift ? '↕' : l.moving && down !== (l.kind === 'up') ? '×' : down ? '↑' : '↓',
+        2.1,
+        '#fff',
+        'center',
+      )
+    }
   }
   if (sim.staff && !down) dot(sim.staff, '#ef9331', 0.85)
-  if (sim.officer && lower(sim.officer) === down) dot(sim.officer, '#e73351', 1)
-  if (full) label(42, down ? -75 : 55, '閉じる ×', 3, '#fff5d1', 'right')
+  if (sim.officer && lower(mapPoint(sim.officer)) === down) dot(mapPoint(sim.officer), '#e73351', 1)
+  if (full) label(42, down ? -70 : 55, '閉じる ×', 3, '#fff5d1', 'right')
+  if (lower(p) !== down) {
+    label(-42, down ? -145 : 28.5, '現在地 ' + (down ? '2F' : '1F'), 2.8, '#98d4ff')
+    c.restore()
+    return
+  }
   c.translate(p.x, p.z)
   c.rotate(-sim.camera)
   c.beginPath()

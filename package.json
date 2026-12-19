@@ -1,6 +1,6 @@
 {
   "name": "astra-city",
-  "version": "3.1.0",
+  "version": "3.2.0",
   "description": "",
   "scripts": {
     "test": "npm run sim && node station-browser.mjs && node test.mjs && node mobile-test.mjs && node movement-test.mjs",

@@ -12,6 +12,8 @@ try {
       hasTouch: mobile,
       isMobile: mobile,
     })
+    // Software WebGL can take more than 30s to drain a long sequence of frames.
+    page.setDefaultTimeout(90000)
     const errors = []
     page.on('pageerror', (e) => {
       console.error(e.message)
@@ -24,7 +26,10 @@ try {
       window.requestAnimationFrame = (f) => (window.nextFrame = f)
     })
     await page.route('http://astra.test/', (r) =>
-      r.fulfill({ contentType: 'text/html', body: readFileSync('AstraCity.html') }),
+      r.fulfill({
+        contentType: 'text/html',
+        body: readFileSync(process.env.GAME_HTML || 'AstraCity.html'),
+      }),
     )
     await page.goto('http://astra.test/')
     await page.evaluate(() => document.fonts.ready)
@@ -33,11 +38,17 @@ try {
         ? page.tap('#' + id, { force: true, timeout: 3000 })
         : page.click('#' + id, { force: true, timeout: 3000 })
     const shot = (id) => page.screenshot({ path: '/tmp/st-' + (mobile ? 'm' : 'p') + id + '.png' })
-    const run = (n) =>
-      page.evaluate((n) => {
-        window.t ??= performance.now()
-        while (n--) window.nextFrame((window.t += 150))
-      }, n)
+    const run = async (frames) => {
+      for (let remaining = frames; remaining > 0; remaining -= 5) {
+        await page.evaluate(
+          (n) => {
+            window.t ??= performance.now()
+            while (n--) window.nextFrame((window.t += 150))
+          },
+          Math.min(5, remaining),
+        )
+      }
+    }
     await shot('cover')
     await tap('station-help')
     assert.ok(await page.isVisible('#station-dialog'))
@@ -57,7 +68,12 @@ try {
     assert.match(await page.innerText('#place'), /カリヨン/)
     await tap('plan')
     await shot('map')
+    assert.match(await page.innerText('#plan-floor'), /1F/)
+    await tap('plan-floor')
+    assert.match(await page.innerText('#plan-floor'), /2F/)
+    await shot('otherfloor')
     await tap('plan')
+    assert.ok(!(await page.isVisible('#plan-floor')))
     const keys = async (k, n) => {
       await page.keyboard.down(k)
       await run(n)
@@ -108,20 +124,58 @@ try {
       await tap('restart')
       await run(1)
       await keys('w', 4)
-      await keys('a', 13)
-      assert.match(await page.innerText('#level'), /神戸三宮/)
+      await keys('a', 12)
+      await page.mouse.move(738, 360)
+      await page.mouse.down()
+      await page.mouse.move(424, 360)
+      await page.mouse.up()
+      await run(1)
+      assert.ok(!(await page.isVisible('#level')))
       await shot('stairs')
-      await page.keyboard.press('f')
-      await run(2)
+      await keys('w', 10)
+      assert.match(await page.innerText('#place'), /階段 F.*神戸三宮/)
+      await shot('landing')
+      await keys('w', 10)
       assert.match(await page.innerText('#place'), /1F.*神戸三宮/)
       await shot('platform')
       await tap('plan')
       await shot('groundmap')
       await tap('plan')
-      await tap('level')
+      await keys('s', 20)
       await run(1)
       assert.match(await page.innerText('#place'), /改札内/)
     } else {
+      // Approach the east stair on the tablet using only the touch pad.
+      await page.setViewportSize({ width: 1180, height: 820 })
+      await page.waitForTimeout(200)
+      const client = await page.context().newCDPSession(page)
+      const r = await page.locator('#pad').boundingBox()
+      const hold = async (x, y, n) => {
+        await client.send('Input.dispatchTouchEvent', {
+          type: 'touchStart',
+          touchPoints: [{ x: r.x + r.width * (0.5 + 0.4 * x), y: r.y + r.height * (0.5 + 0.4 * y) }],
+        })
+        await page.waitForFunction(
+          () => document.getElementById('pad').classList.contains('held'),
+          null,
+          { polling: 20, timeout: 3000 },
+        )
+        await run(n)
+        await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+      }
+      await hold(0, -1, 4)
+      await hold(1, 0, 21)
+      assert.match(await page.innerText('#place'), /階段 P.*神戸三宮/)
+      await tap('turn')
+      await run(1)
+      await shot('landing')
+      await hold(0, -1, 11)
+      assert.match(await page.innerText('#place'), /1F.*神戸三宮/)
+      await shot('platform')
+      await hold(0, 1, 20)
+      assert.match(await page.innerText('#place'), /改札内/)
+      await tap('freeze')
+      await tap('restart')
       for (const [width, height] of [
         [390, 844],
         [820, 1180],
@@ -154,8 +208,8 @@ try {
     assert.deepEqual(errors, [])
     console.log(
       mobile
-        ? 'Touch movement, punch, phone and tablet layouts passed'
-        : 'Desktop punch and south gate round trip passed',
+        ? 'Touch stair round trip, punch, phone and tablet layouts passed'
+        : 'Desktop stairs, punch and south gate round trips passed',
     )
     await page.close()
   }

@@ -231,17 +231,33 @@
   cursor: pointer;
 }
 #concourse.full {
+  --plan-size: min(94vw, 91vh, 640px);
   background: #05122688;
   pointer-events: auto;
 }
-#concourse.full > *:not(#plan) {
+#concourse.full > *:not(#plan):not(#plan-floor),
+#concourse:not(.full) #plan-floor {
   display: none !important;
+}
+#plan-floor {
+  top: calc(50% - var(--plan-size) * 0.447);
+  left: 50%;
+  z-index: 5;
+  transform: translate(-50%, -50%);
+  color: #fff6df;
+  background: #274764;
+  border: 1px solid #97bad0;
+  border-radius: 9px;
+  font: 600 clamp(12px, calc(var(--plan-size) * 0.03), 16px) system-ui;
+  height: clamp(28px, calc(var(--plan-size) * 0.08), 44px);
+  padding: 0 13px;
+  pointer-events: auto;
 }
 #concourse.full #plan {
   left: 50%;
   top: 50%;
   transform: translate(-50%, -50%);
-  width: min(94vw, 91vh, 640px);
+  width: var(--plan-size);
   border-radius: 18px;
   z-index: 4;
 }

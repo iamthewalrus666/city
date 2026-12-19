@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import {
   links,
+  worldPoint,
+  floorHeight,
   zone,
   nearLink,
   lower,
@@ -148,40 +150,149 @@ console.log('Passenger counts, activity boundaries and idle phone poses verified
   console.log('Player stops at seated and leaning passengers, walkers give way')
 }
 
-for (const link of links) {
+function walkSteps(sim, l, down) {
+  const p = sim.player
+  let moved = false,
+    landingFrames = 0
+  for (let i = 0; i < 260; i++) {
+    const a = worldPoint(p)
+    sim.step(dt, 0, l.dir * (down ? -1 : 1))
+    const b = worldPoint(p)
+    assert.ok(
+      Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) < 0.095,
+      'Non-continuous movement at ' + l.code,
+    )
+    assert.ok(down ? b.y <= a.y : b.y >= a.y)
+    if (p.stair) {
+      assert.equal(p.stair, l)
+      moved = true
+      if (Math.abs(b.y + floorHeight / 2) < 0.001) landingFrames++
+    } else if (moved) {
+      assert.equal(lower(p), down)
+      assert.equal(zone(p), down ? l.line : 0)
+      assert.ok(clear(p))
+      if (!l.moving) assert.ok(landingFrames >= 17)
+      return
+    }
+  }
+  assert.fail('Blocked walking ' + l.code + ' ' + JSON.stringify(p))
+}
+for (const l of links) {
   const sim = world()
-  assert.ok(clear(link.entry) && clear(link.exit), 'Landing blocked on ' + link.line)
-  go(sim, link.entry)
-  assert.equal(nearLink(sim.player), link)
-  assert.ok(sim.transfer())
-  assert.equal(zone(sim.player), link.line)
-  assert.equal(nearLink(sim.player), link)
-  assert.ok(sim.inside && sim.crossings === 0)
-  assert.ok(sim.transfer())
-  assert.equal(zone(sim.player), 0)
-  assert.ok(dist(sim.player, link.entry) < 0.01)
+  const p = sim.player
+  assert.ok(clear(l.entry) && clear(l.exit), 'Blocked landing at ' + l.code)
+  go(sim, l.entry)
+  if (l.lift) {
+    assert.equal(nearLink(p), l)
+    assert.ok(sim.transfer())
+    assert.equal(zone(p), l.line)
+    assert.equal(nearLink(p), l)
+    assert.ok(sim.transfer())
+    assert.equal(zone(p), 0)
+    assert.ok(dist(p, l.entry) < 0.01)
+  } else if (l.moving) {
+    const up = l.kind === 'up'
+    if (!up) Object.assign(p, l.exit)
+    for (let i = 0; i < 80; i++) sim.step(dt, 0, up ? -l.dir : l.dir)
+    assert.ok(!p.stair && lower(p) !== up)
+    Object.assign(p, up ? l.exit : l.entry)
+    walkSteps(sim, l, !up)
+  } else {
+    assert.ok(!sim.transfer())
+    for (let i = 0; i < 83; i++) sim.step(dt, 0, -l.dir)
+    assert.equal(p.stair, l)
+    const center = worldPoint(p)
+    for (let i = 0; i < 25; i++) sim.step(dt, 0, 0)
+    assert.deepEqual(center, worldPoint(p))
+    for (let i = 0; i < 30; i++) sim.step(dt, 1, 0)
+    assert.ok(Math.abs(p.z - l.top.z) < l.top.d / 2 - 0.3)
+    for (let i = 0; i < 84; i++) sim.step(dt, 0, l.dir)
+    assert.ok(!p.stair && !lower(p))
+    Object.assign(p, l.entry)
+    walkSteps(sim, l, true)
+    walkSteps(sim, l, false)
+  }
+  if (l.line === 'outside') {
+    assert.ok(!sim.inside && sim.crossings === 1 && sim.lastGate === '東改札口')
+    assert.ok(!clear(pt(27, -80)))
+  } else assert.ok(sim.inside && sim.crossings === 0)
+  if (l.moving) continue
+  sim.reset()
   Object.assign(sim.player, pt(3, 4))
   sim.strike()
   until(sim, 'called')
-  Object.assign(sim.player, link.entry)
-  assert.ok(sim.transfer())
+  Object.assign(sim.player, l.entry)
+  if (l.lift) assert.ok(sim.transfer())
+  else walkSteps(sim, l, true)
   until(sim, 'pursuit')
-  for (let frame = 0; frame < 1200 && !lower(sim.officer); frame++) sim.step(dt, 0, 0)
-  assert.equal(zone(sim.officer), link.line)
-  until(sim, 'caught', 8)
+  let onStair = false
+  for (let i = 0; i < 1800 && sim.phase === 'pursuit'; i++) {
+    const before = worldPoint(sim.officer)
+    sim.step(dt, 0, 0)
+    const now = worldPoint(sim.officer)
+    if (sim.officer.stair) onStair = true
+    assert.ok(
+      Math.hypot(before.x - now.x, before.y - now.y, before.z - now.z) < 0.12,
+      'Officer jumped floors',
+    )
+  }
+  assert.ok(onStair, 'Officer missed stairs ' + l.code)
+  assert.equal(
+    sim.phase,
+    'caught',
+    'Failed pursuit at ' + l.code + ' ' + JSON.stringify([sim.officer, sim.route[0]]),
+  )
   until(sim, 'calm', 4)
   assert.equal(zone(sim.player), 0)
 }
-for (const line of [12, 34, 67]) {
+for (const line of [1, 12, 34, 67]) {
   const sim = world()
-  const available = links.filter((l) => l.line === line)
-  Object.assign(sim.player, available[0].entry)
-  assert.ok(sim.transfer())
-  sim.camera = 0
-  const far = line === 67 ? pt(10, -148) : pt(35, available[0].base.z + 2)
+  const [west, east] = links.filter((l) => l.line === line && l.kind === 'stairs')
+  go(sim, west.entry)
+  walkSteps(sim, west, true)
+  const far = line === 67 ? pt(10, -148) : pt(line === 1 ? 21.5 : 35, west.base.z + 2)
   go(sim, far)
-  go(sim, available.at(-1).exit)
-  assert.ok(sim.transfer())
+  go(sim, east.exit)
+  walkSteps(sim, east, false)
   assert.ok(!lower(sim.player))
 }
-console.log('Platform transfers, elevator exits and police transitions verified')
+console.log(
+  'Continuous stair travel, landings, handrails, lifts, escalators, platform loops and police pursuit passed',
+)
+
+for (const l of links.filter((l) => l.moving)) {
+  const sim = world()
+  const up = l.kind === 'up'
+  Object.assign(sim.player, up ? l.exit : l.entry)
+  for (let frame = 0; frame < 20; frame++) sim.step(dt, 0, up ? l.dir : -l.dir)
+  assert.equal(sim.player.stair, l)
+  for (let frame = 0; frame < 470; frame++) sim.step(dt, 0, 0)
+  assert.ok(!sim.player.stair && lower(sim.player) !== up && clear(sim.player))
+}
+// A player going through the east gate can reach S, but cannot cross from
+// the street-side foyer into the paid arrivals platform at ground level.
+{
+  const sim = world()
+  const s = links.find((l) => l.code === 'S')
+  go(sim, s.entry)
+  walkSteps(sim, s, true)
+  go(sim, pt(39, -75))
+  const paid = pt(21, -80)
+  assert.ok(dist(routeTo(sim.player, paid).at(-1), paid) > 5)
+  go(sim, s.exit)
+  walkSteps(sim, s, false)
+  go(sim, along(gates[2], -pitch / 2, -2.3))
+  assert.ok(sim.inside && sim.crossings === 2)
+}
+// There must be a walkable path between all stair mouths and the lift
+// on the same island. A station sign or a relocated kiosk can cut it off.
+for (const a of links) {
+  for (const b of links.filter((l) => l !== a && l.line === a.line)) {
+    const route = routeTo(a.exit, b.exit)
+    assert.ok(
+      route.length && dist(route.at(-1), b.exit) < 0.5,
+      'No route from ' + a.code + ' to ' + b.code,
+    )
+  }
+}
+console.log('Automatic escalator rides, fare boundary and all same-platform paths passed')

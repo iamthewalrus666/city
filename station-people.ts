@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { type Person, type Station, lower } from './station'
+import { type Person, type Station, worldPoint } from './station'
 const { sin, cos, PI } = Math
 const cube = new T.BoxGeometry(),
   oval = new T.SphereGeometry(0.5, 14, 10),
@@ -234,13 +234,19 @@ function figure(role: Role, i: number) {
       const hit = !player && n.hit > 0,
         punch = player && n.punch > 0
       const phase = sin(t * (player ? 10 : 6.8) + i) * Math.min(1, p.walk)
-      root.position.set(p.x, 0, p.z)
+      const location = worldPoint(p)
+      root.position.set(location.x, location.y, location.z)
       root.rotation.y = p.yaw
       hips.position.y = sitting ? 0.565 : 0.85 + Math.abs(phase) * 0.042
       for (let k = 0; k < 2; k++) {
         const dir = k ? 1 : -1
-        legs[k].rotation.x = sitting ? 1.55 : lean ? 0.21 + dir * 0.09 : phase * dir * 0.56
-        knees[k].rotation.x = sitting ? -1.6 : lean ? -0.07 : -Math.max(0, phase * dir) * 0.68
+        const climb = p.stair && !p.stair.moving ? Math.max(0, phase * dir) * 0.38 : 0
+        legs[k].rotation.x = sitting ? 1.55 : lean ? 0.21 + dir * 0.09 : phase * dir * 0.56 + climb
+        knees[k].rotation.x = sitting
+          ? -1.6
+          : lean
+            ? -0.07
+            : -Math.max(0, phase * dir) * 0.68 - climb * 1.25
         arms[k].rotation.order = 'YXZ'
         arms[k].rotation.y = reading ? dir * 0.425 : 0
         arms[k].rotation.z = reading ? 0 : dir * 0.13
@@ -304,12 +310,13 @@ export function crowd(scene: T.Scene, sim: Station, hero: 'boy' | 'girl', shadow
       shades[i].visible = false
       if (!n || (i === 0 && !showPlayer)) return
       const center = 'player' in n ? n.player : n
-      if (lower(center) !== lower(sim.player)) return
-      bounds.center.set(center.x, 0.92, center.z)
+      const loc = worldPoint(center)
+      if (Math.abs(loc.y - camera.position.y) > 5.1 && !center.stair) return
+      bounds.center.set(loc.x, loc.y + 0.92, loc.z)
       if (!frustum.intersectsSphere(bounds)) return
       shades[i].visible = true
       f.pose(n, time)
-      shades[i].position.set(f.root.position.x, 0.035, f.root.position.z)
+      shades[i].position.set(loc.x, loc.y + (center.stair ? 0.094 : 0.035), loc.z)
       for (const { p, c } of f.pieces) {
         if (!p.visible || !p.parent!.visible) continue
         let batch = instances.get(p.geometry)
