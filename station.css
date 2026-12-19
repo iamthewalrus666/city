@@ -232,35 +232,285 @@
   cursor: pointer;
 }
 #concourse.full {
-  --plan-size: min(94vw, 91vh, 640px);
-  background: #05122688;
+  --route-width: clamp(236px, 30vw, 334px);
+  --separation: clamp(8px, 1.3vw, 18px);
+  --plan-size: min(
+    calc(100vw - 2 * max(var(--l), var(--r)) - var(--route-width) - var(--separation)),
+    92vh,
+    720px
+  );
+  --map-x: calc(50% - (var(--route-width) + var(--separation)) * 0.5);
+  --map-y: 50%;
+  background: #041427bc;
   pointer-events: auto;
+  touch-action: pan-y;
 }
-#concourse.full > *:not(#plan):not(#plan-floor),
-#concourse:not(.full) #plan-floor {
+#concourse.full > *:not(#plan):not(#plan-floor):not(#route-panel),
+#concourse:not(.full) #plan-floor,
+#concourse:not(.full) #route-panel {
   display: none !important;
 }
 #plan-floor {
-  top: calc(50% - var(--plan-size) * 0.447);
-  left: 50%;
+  top: calc(var(--map-y) - var(--plan-size) * 0.43);
+  left: var(--map-x);
   z-index: 5;
   transform: translate(-50%, -50%);
   color: #fff6df;
   background: #274764;
   border: 1px solid #97bad0;
   border-radius: 9px;
-  font: 600 clamp(12px, calc(var(--plan-size) * 0.03), 16px) system-ui;
-  height: clamp(28px, calc(var(--plan-size) * 0.08), 44px);
-  padding: 0 13px;
+  font: 600 clamp(11px, calc(var(--plan-size) * 0.028), 16px) system-ui;
+  height: clamp(28px, calc(var(--plan-size) * 0.078), 44px);
+  padding: 0 11px;
   pointer-events: auto;
 }
 #concourse.full #plan {
-  left: 50%;
-  top: 50%;
+  left: var(--map-x);
+  top: var(--map-y);
   transform: translate(-50%, -50%);
   width: var(--plan-size);
   border-radius: 18px;
   z-index: 4;
+}
+#route-panel {
+  z-index: 4;
+  border-radius: 18px;
+  left: calc(var(--map-x) + var(--plan-size) * 0.5 + var(--separation));
+  top: 50%;
+  transform: translateY(-50%);
+  width: var(--route-width);
+  height: min(92vh, max(var(--plan-size), 335px));
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
+  background: linear-gradient(150deg, #173453, #0e2139);
+  border: 1px solid #97b2c5;
+  padding: 12px;
+  color: #fff1cc;
+  gap: 9px;
+  pointer-events: auto;
+  box-shadow: 0 8px 25px #04173255;
+}
+#route-panel header,
+#route-panel .route-actions,
+#route-panel label {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+#route-panel header b {
+  font: 700 18px serif;
+  letter-spacing: 0.1em;
+}
+#route-panel label {
+  font: 600 12px system-ui;
+  color: #fff9e7;
+  cursor: pointer;
+  min-height: 32px;
+}
+#route-lift {
+  accent-color: #ffe085;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+}
+#route-places {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: minmax(44px, 1fr);
+  gap: 5px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  scrollbar-width: thin;
+  scrollbar-color: #6585ab #142d45;
+  padding-right: 2px;
+}
+#concourse #route-places button {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  border-radius: 8px;
+  padding: 4px 6px;
+  background: #254460;
+  border: 1px solid #97b5dd29;
+  font: 600 13px system-ui;
+  touch-action: pan-y;
+  gap: 6px;
+  line-height: 1.24;
+  text-align: left;
+  transform: none;
+  transition: none;
+}
+#route-places b {
+  white-space: nowrap;
+  letter-spacing: -0.02em;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 27px;
+  height: 27px;
+  font: 700 12px system-ui;
+  border-radius: 50%;
+  color: #fff;
+  border: 1px solid #fff7;
+}
+#route-places small {
+  color: #bed7e9;
+  margin-left: auto;
+  font: 11px system-ui;
+}
+#route-places span {
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
+#route-places [data-destination='clock'],
+#route-places [data-destination='arts'] {
+  grid-column: 1/-1;
+}
+#concourse #route-places button[aria-pressed='true'] {
+  color: #142945;
+  background: #ffdf9b;
+  border-color: #ffeec5;
+}
+#route-places button[aria-pressed='true'] small {
+  color: #365064;
+}
+#route-summary {
+  white-space: pre-line;
+  font: 600 13px/1.45 system-ui;
+  min-height: 2.9em;
+  display: flex;
+  align-items: center;
+}
+#route-panel .route-actions button {
+  height: 41px;
+  border-radius: 10px;
+  font: 700 14px system-ui;
+  padding: 0 12px;
+}
+#route-return {
+  flex: 1;
+  background: linear-gradient(120deg, #fff4d6, #ffd181);
+  border: none;
+  color: #132940;
+}
+#route-banner:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  top: var(--t);
+  border-radius: 14px;
+  background: #0e2139ee;
+  border: 1px solid #f7d38d9c;
+  padding: 6px 6px 6px 10px;
+  max-width: 40vw;
+  font: 600 14px system-ui;
+}
+#route-title,
+#route-action {
+  display: block;
+}
+#route-action {
+  color: #fff8e5;
+  font-size: 12px;
+  margin-top: 1px;
+}
+#route-arrow {
+  flex: none;
+  background: #f8d584;
+  color: #1b3551;
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  font: 700 23px/1 system-ui;
+  border-radius: 50%;
+  text-shadow: none;
+}
+#route-stop {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-color: #abc2cf66;
+  font: 18px system-ui;
+}
+#route-banner:not([hidden]) ~ #news {
+  top: calc(var(--t) + 66px);
+}
+@media (max-width: 880px) and (orientation: landscape) {
+  #concourse #route-places button {
+    font-size: 12px;
+    padding: 4px;
+    gap: 4px;
+  }
+  #route-places button:not([data-destination^='wc']) small {
+    display: none;
+  }
+  #route-panel {
+    padding: 8px;
+    gap: 5px;
+  }
+  #route-banner:not([hidden]) {
+    font-size: 12px;
+    gap: 6px;
+    padding: 5px 6px;
+  }
+  #route-action {
+    font-size: 11px;
+  }
+}
+@media (orientation: portrait) {
+  #concourse.full {
+    --plan-size: min(94vw, 54vh, 670px);
+    --route-width: min(94vw, 670px);
+    --map-x: 50%;
+    --map-y: calc(var(--t) + var(--plan-size) * 0.5);
+  }
+  #route-panel {
+    top: calc(var(--t) + var(--plan-size) + 9px);
+    left: 50%;
+    transform: translateX(-50%);
+    bottom: var(--b);
+    height: auto;
+    padding: 10px;
+    gap: 6px;
+  }
+  #route-places {
+    grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  }
+  #route-places [data-destination='clock'],
+  #route-places [data-destination='arts'] {
+    grid-column: auto;
+  }
+  #route-banner:not([hidden]) {
+    left: var(--l);
+    transform: none;
+    top: calc(var(--t) + 86px);
+    max-width: 90vw;
+  }
+  #route-banner:not([hidden]) ~ #news {
+    top: calc(var(--t) + 151px);
+    max-width: 90vw;
+  }
+  #route-banner:not([hidden]) ~ #report {
+    top: calc(var(--t) + 154px);
+  }
+}
+@media (orientation: portrait) and (max-height: 710px) {
+  #concourse.full {
+    --plan-size: min(92vw, 49vh);
+  }
+  #route-panel {
+    padding: 6px;
+    gap: 3px;
+  }
+  #route-summary {
+    font-size: 12px;
+    min-height: 2.5em;
+  }
 }
 #report {
   left: var(--l);

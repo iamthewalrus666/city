@@ -6,6 +6,7 @@ import {
   links,
   lower,
   lowerShops,
+  platformRestroom,
   lowerColumns,
   lowerBenches,
   decks,
@@ -867,15 +868,17 @@ export function buildStation(scene: T.Scene, sim: Station) {
   for (const [x, z, angle, jp, en] of [
     [-5.35, 8.55, 0, '← 1・2　神戸三宮', 'Kobe-sannomiya'],
     [5.35, 8.55, 0, '3・4　大阪梅田 →', 'Osaka-umeda'],
+    [-11.4, -2.6, PI / 2, '↑ お手洗い', 'Restrooms'],
     [0, -11.65, 0, '↑ 6・7　宝塚', 'Takarazuka'],
-    [0, -11.65, PI, '南改札口　5 →', 'South Gate    Imazu'],
-    [12, 21.7, 0, '5　今津方面', 'Imazu'],
+    [0, -11.65, PI, '南改札口　← 5', 'South Gate    Imazu'],
+    [12, 21.7, PI, '5　今津方面', 'Imazu'],
     [28, 24.4, PI, '↑ 南東改札口', 'Southeast Gate'],
   ] as const) {
     const w = 3.42
-    part(0x16223a, x, 3.57, z, w, 0.76, 0.13)
-    board(jp, en, x, 3.57, z + 0.08 * cos(angle), w - 0.07, 0.71, angle, '#1a3653')
-    for (let j of [-1, 1]) part(steel, x + j * 1.38, 4.37, z, 0.045, 0.9, 0.045)
+    part(0x16223a, x, 3.57, z, w, 0.76, 0.13, box, angle)
+    board(jp, en, x + 0.08 * sin(angle), 3.57, z + 0.08 * cos(angle), w - 0.07, 0.71, angle, '#1a3653')
+    for (let j of [-1, 1])
+      part(steel, x + j * 1.38 * cos(angle), 4.37, z - j * 1.38 * sin(angle), 0.045, 0.9, 0.045)
   }
   // Locker banks and ticket windows on the public side of the gates.
   for (const b of amenities) {
@@ -1539,6 +1542,33 @@ export function buildStation(scene: T.Scene, sim: Station) {
     shadow(p.x, p.z, 6.5, 5.4)
   }
   for (const b of lowerShops) storefront(b)
+  // Enclosed facilities in the passage east of the bay. The facade is fixed
+  // like the ticket office upstairs, with directions on both approaches.
+  {
+    const { x, z, w, d } = platformRestroom
+    part(tile, x, 2.23, z, w, 4.46, d)
+    part(0x275269, x, 3.28, z + d / 2 + 0.02, w, 0.8, 0.05)
+    board('お手洗い', 'Restrooms', x, 3.27, z + d / 2 + 0.06, 3.12, 0.72)
+    for (const side of [-1, 1]) {
+      part(navy, x + side * 1.6, 1.25, z + d / 2 + 0.05, 1.44, 2.5, 0.08)
+      part(side > 0 ? 0xad3e58 : 0x345887, x + side * 1.6, 2.63, z + d / 2 + 0.05, 1.44, 0.2, 0.08)
+    }
+    board(
+      '← 6・7 宝塚　　お手洗い →',
+      'Takarazuka      Restrooms',
+      19.4,
+      3.32,
+      -118.44,
+      3.75,
+      0.82,
+      -PI / 2,
+    )
+  }
+  for (const x of [-10.6, 20.6]) {
+    const sign = x < 0 ? '7' : '6'
+    board('↑ 乗車ホーム・改札口', 'Boarding & gates', x, 3.03, -127.2, 3.3, 0.74, PI)
+    board(sign + '号線　降車専用', 'Alight here only', x, 3.03, -127.12, 3.3, 0.74)
+  }
   for (const b of lowerBenches) {
     for (let j = -1; j <= 1; j++) {
       for (const sign of [-1, 1]) {

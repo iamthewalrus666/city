@@ -1,5 +1,7 @@
 import * as T from 'three'
 import './station.css'
+import { makeGuide, drawRoute } from './station-guidance'
+import type { Guide } from './station-routes'
 import { FrameBudget, frameMeter } from './station-performance'
 import { bindPad } from './pad'
 import {
@@ -18,6 +20,7 @@ import {
   lowerColumns,
   links,
   lowerShops,
+  platformRestroom,
   lowerBenches,
   amenities,
   destination,
@@ -107,7 +110,7 @@ export function initStation(tone: Sound) {
       (mobile
         ? '左の丸を全方向にドラッグ、または外周の矢印を押し続けて移動。画面をスワイプして視点移動。◎で正面に戻ります。右下のパンチとキックで攻撃。'
         : 'WASD で移動。ドラッグか左右キーで視点を回転。J または左クリックでパンチ、K でキック。Esc で一時停止。') +
-      '<br><br>改札は近づくと自動で開きます。案内図を押すと拡大し、1Fと2Fを切り替えられます。階段は青い印からそのまま歩いて昇り降りできます。緑は一方向のエスカレーターです。エレベーターは扉の前で' +
+      '<br><br>改札は近づくと自動で開きます。案内図を押すと拡大し、1Fと2Fを切り替えられます。地図の印か行き先リストを選ぶと、金色の矢印が道を示します。階段は青い印からそのまま歩いて昇り降りできます。緑は一方向のエスカレーターです。エレベーターは扉の前で' +
       (mobile ? '行先をタップ。' : 'F キー。')
     $('station-actions').hidden = hud.hidden
     $('continue').textContent = hud.hidden ? '戻る' : '再開'
@@ -167,9 +170,13 @@ export function initStation(tone: Sound) {
     }
     const floorButton = $('plan-floor')
     let showGround = false
+    const navigation = makeGuide(scene, sim, toggle, (down) => {
+      showGround = down
+      drawPlan()
+    })
     function drawPlan() {
       floorButton.textContent = showGround ? '↑ 2Fを見る' : '↓ 1Fを見る'
-      map(plan, sim, full, showGround)
+      map(plan, sim, full, navigation.guide, showGround)
     }
     floorButton.onclick = () => {
       showGround = !showGround
@@ -182,9 +189,16 @@ export function initStation(tone: Sound) {
       plan.setAttribute('aria-expanded', String(full))
       plan.width = plan.height = full ? 800 : 224
       showGround = lower(mapPoint(sim.player))
+      if (full) {
+        navigation.guide.update(sim, true)
+        navigation.preview()
+      }
       drawPlan()
     }
-    plan.onclick = toggle
+    plan.onclick = (e) => {
+      if (full) navigation.choose(plan, e, showGround)
+      else toggle()
+    }
     plan.onkeydown = (e) => {
       if (e.code === 'Enter' || e.code === 'Space') {
         e.preventDefault()
@@ -197,6 +211,7 @@ export function initStation(tone: Sound) {
     }
     $('restart').onclick = () => {
       if (full) toggle()
+      navigation.guide.cancel()
       sim.reset()
       cameraArm = 4
       lastMap = -1
@@ -303,6 +318,7 @@ export function initStation(tone: Sound) {
           press('KeyD') - press('KeyA') + pad.x,
         )
       const simulationMs = simStart ? performance.now() - simStart : 0
+      navigation.update()
       station.update(dt)
       effects()
       // Clip the boom against pillars and walls while keeping the clock in frame.
@@ -363,7 +379,7 @@ export function initStation(tone: Sound) {
       camera.lookAt(center.x, center.y + at + rise, center.z)
       if (sim.flash > 0) camera.position.y += sin(sim.time * 160) * sim.flash * 0.26
       if (sim.time - lastMap > 0.06 || sim.time < lastMap || lastMap < 0) {
-        map(plan, sim, false)
+        map(plan, sim, false, navigation.guide)
         lastMap = sim.time
       }
       $('kick').classList.toggle('recovering', sim.kick > 0)
@@ -425,7 +441,7 @@ export function initStation(tone: Sound) {
   }
 }
 const floorMaps = new Map<boolean, HTMLCanvasElement>()
-function map(canvas: HTMLCanvasElement, sim: Station, full: boolean, floor?: boolean) {
+function map(canvas: HTMLCanvasElement, sim: Station, full: boolean, guide: Guide, floor?: boolean) {
   const c = canvas.getContext('2d')!,
     n = canvas.width,
     p = mapPoint(sim.player),
@@ -473,6 +489,7 @@ function map(canvas: HTMLCanvasElement, sim: Station, full: boolean, floor?: boo
     c.drawImage(base, -60, startZ, 120, 120)
   }
   if (!down) for (const a of sim.passengers) dot(a, '#6b795d', 0.42)
+  drawRoute(c, down, full, guide)
   if (sim.staff && !down) dot(sim.staff, '#ef9331', 0.85)
   if (sim.officer && lower(mapPoint(sim.officer)) === down) dot(mapPoint(sim.officer), '#e73351', 1)
   if (full) label(52, down ? -55 : 59, '閉じる ×', 3, '#fff5d1', 'right')
@@ -556,15 +573,15 @@ function floorDrawing(c: CanvasRenderingContext2D, down: boolean, full: boolean)
     }
     dot({ x: 0, z: 0 }, '#db9626', 1.5)
     if (full) {
-      label(0, -26, '北改札口', 2.6, '#0b2944', 'center')
-      label(-6, 23.4, '南改札口', 2.8, '#0b2944', 'center')
-      label(26, 19, '東改札口', 2.8, '#0b2944', 'center')
+      label(-8.25, -26, '北改札口', 2.4, '#0b2944', 'center')
+      label(-12, 23.4, '南改札口', 2.25, '#0b2944', 'center')
+      label(28, 18, '東改札口', 2.2, '#0b2944', 'center')
       label(34, 50, '南東改札口', 2.7)
       label(34, -30, '北東口', 2.7)
-      label(35, -25, '→ ACTA', 2.5, '#0b2944')
-      label(-40, 29, '← 芸術文化センター', 2.3, '#0b2944')
+      label(35, -25, 'ACTA', 2.1, '#0b2944')
+      label(-32, 29, '芸術文化センター', 1.94, '#0b2944')
       label(-43, -31, '北西口', 2.9)
-      label(34, 23, 'ガーデンズ →', 2.25, '#0b2944')
+      label(33, 23, '駅前', 2.35, '#0b2944')
       label(-42, 37, '時計台', 3.2)
       label(-42, 40, 'カリヨンの鐘', 2.65, '#c8ddf0')
       dot({ x: -44, z: 36 }, '#db9626', 1.2)
@@ -586,6 +603,7 @@ function floorDrawing(c: CanvasRenderingContext2D, down: boolean, full: boolean)
     for (const tree of plazaTrees) dot(tree, '#47775f', 1.16)
     blocks([exitDivider, arrivalWall], '#384962')
     blocks(lowerShops, '#bc8055')
+    blocks([platformRestroom], '#39556b')
     blocks(lowerBenches, '#386d6e')
     for (const a of lowerColumns) dot(a, '#697476', 0.47)
     if (full) {
@@ -594,11 +612,11 @@ function floorDrawing(c: CanvasRenderingContext2D, down: boolean, full: boolean)
       label(15, -112.35, '4　降車専用', 2.4, '#0b2944', 'center')
       label(0, -108.7, '3・4   大阪梅田方面', 2.7, '#fff0c9', 'center')
       label(0, -97, '1・2   神戸三宮方面', 3, '#fff0c9', 'center')
-      label(36, -75.5, '南東口', 2.65, '#0b2944', 'center')
+      label(33.6, -75.5, '南東口', 2.4, '#0b2944', 'center')
       label(0, -85, '1　降車専用', 2.8, '#fff0c9', 'center')
-      label(-32, -130, '北西口', 2.6, '#0b2944')
+      label(-32, -128, '北西口', 2.3, '#0b2944')
       label(-26, -66, '南西口', 2.6, '#0b2944')
-      label(11.8, -67, '踏切', 2.6, '#0b2944', 'center')
+      label(11.8, -62.6, '踏切', 2.5, '#0b2944', 'center')
       label(-49, -55, '青　階段・エレベーター　 緑　エスカレーター', 2.65)
     }
   }

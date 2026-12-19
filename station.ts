@@ -329,10 +329,11 @@ export const lowerShops = [
   shop(5, -147, 3.2, 3.4, 'E', 'QB ハウス', 'BARBER', '#436495'),
   shop(5, -142, 4, 6, 'W', 'カラーフィールド', 'COSMETICS', '#9a5a65'),
   shop(5, -132, 5.4, 7.2, 'W', 'フレッズカフェ', 'CAFE & BAKERY', '#604635'),
-  shop(-8.25, -122.4, 3.9, 2.6, 'S', 'ローソン', 'LAWSON', '#1270a4'),
+  shop(-8.25, -122.4, 3.9, 2.6, 'S', '若菜そば', 'SOBA', '#6c452e'),
   shop(0, -121.9, 3.9, 3.5, 'S', 'おにぎり家一粒', 'RICE BALLS', '#5f4c36'),
-  shop(9, -122.4, 4.6, 2.5, 'S', '若菜そば', 'SOBA', '#6c452e'),
+  shop(9, -122.4, 4.6, 2.5, 'S', 'ローソン', 'LAWSON', '#1270a4'),
 ]
+export const platformRestroom = rect(25.25, -119.7, 5.8, 1.6)
 export const offices = [
   rect(5.1, -24.48, 2.35, 0.96),
   rect(16.75, 23, 2.45, 3.7),
@@ -382,6 +383,7 @@ const downstairs = [
   rect(38, -92, 0.16, 3.5),
   rect(38, -104, 0.16, 3.5),
   ...lowerShops,
+  platformRestroom,
   ...lowerStairs,
   ...lowerBenches,
   ...lowerColumns.map((p) => rect(p.x, p.z, 0.6, 0.6)),
@@ -468,7 +470,7 @@ function walkInCrowd(p: Pos, dx: number, dz: number, people: Person[]) {
   }
   slide(p, dx, dz)
 }
-function line(a: Pos, b: Pos, r = 0.26) {
+export function line(a: Pos, b: Pos, r = 0.26) {
   const n = Math.ceil(dist(a, b) * 5)
   for (let i = 1; i <= n; i++)
     if (!clear(pt(a.x + ((b.x - a.x) * i) / n, a.z + ((b.z - a.z) * i) / n), r)) return false
@@ -507,6 +509,14 @@ rasterize(decks, -0.29, true)
 rasterize(walls, 0.29, false)
 rasterize(downstairs, 0.29, false)
 const offsets = [1, -1, gridWidth, -gridWidth]
+export const walkGrid = {
+  width: gridWidth,
+  size: gridSize,
+  key: gridKey,
+  point: gridPoint,
+  free: cellFree,
+  offsets,
+}
 export function walkCell(p: Pos) {
   return !!cellFree[gridKey(p)]
 }

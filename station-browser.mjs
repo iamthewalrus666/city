@@ -75,7 +75,7 @@ try {
     await tap('plan-floor')
     assert.match(await page.innerText('#plan-floor'), /2F/)
     await shot('otherfloor')
-    await tap('plan')
+    await tap('route-return')
     assert.ok(!(await page.isVisible('#plan-floor')))
     const keys = async (k, n) => {
       await page.keyboard.down(k)
@@ -155,7 +155,7 @@ try {
       await shot('platform')
       await tap('plan')
       await shot('groundmap')
-      await tap('plan')
+      await tap('route-return')
       await keys('s', 20)
       await run(1)
       assert.match(await page.innerText('#place'), /改札内/)
