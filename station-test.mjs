@@ -16,6 +16,7 @@ import {
   pt,
   routeTo,
   fromGate,
+  lateral,
 } from './station.ts'
 
 function world(seed = 82) {
@@ -212,8 +213,9 @@ for (const l of links) {
     walkSteps(sim, l, true)
     walkSteps(sim, l, false)
   }
-  if (l.line === 'outside') {
-    assert.ok(!sim.inside && sim.crossings === 1 && sim.lastGate === '東改札口')
+  if (typeof l.line === 'string') {
+    assert.ok(!sim.inside && sim.crossings === 1, l.code + ' gate boundary')
+    if (l.code === 'S') assert.equal(sim.lastGate, '東改札口')
     assert.ok(!clear(pt(27, -80)))
   } else assert.ok(sim.inside && sim.crossings === 0)
   if (l.moving) continue
@@ -245,16 +247,56 @@ for (const l of links) {
   until(sim, 'calm', 4)
   assert.equal(zone(sim.player), 0)
 }
-for (const line of [1, 12, 34, 67]) {
+for (const line of [1, 12, 34]) {
   const sim = world()
   const [west, east] = links.filter((l) => l.line === line && l.kind === 'stairs')
   go(sim, west.entry)
   walkSteps(sim, west, true)
-  const far = line === 67 ? pt(10, -148) : pt(line === 1 ? 21.5 : 35, west.base.z + 2)
+  const far = pt(line === 1 ? 21.5 : 35, west.base.z + 2)
   go(sim, far)
   go(sim, east.exit)
   walkSteps(sim, east, false)
   assert.ok(!lower(sim.player))
+}
+// The outside face of track 4 has a wall and a closed emergency door.
+// Its only normal way back in the game is its own stair, not the bay for 6/7.
+{
+  const byCode = (id) => links.find((l) => l.code === id)
+  const d = byCode('D'),
+    n = byCode('N')
+  assert.equal(d.line, 4)
+  assert.equal(n.line, 67)
+  assert.equal(byCode('J').line, 'outside')
+  assert.equal(byCode('I').kind, 'up')
+  const sim = world()
+  go(sim, d.entry)
+  walkSteps(sim, d, true)
+  go(sim, pt(33, -113))
+  assert.equal(zone(sim.player), 4)
+  assert.ok(dist(routeTo(sim.player, n.exit).at(-1), n.exit) > 1)
+  go(sim, d.exit)
+  walkSteps(sim, d, false)
+  go(sim, n.entry)
+  walkSteps(sim, n, true)
+  go(sim, pt(10, -148))
+  const up = byCode('I')
+  go(sim, up.exit)
+  walkSteps(sim, up, false)
+  assert.ok(sim.inside && sim.crossings === 0)
+}
+{
+  const sim = world()
+  go(sim, pt(13, 43))
+  assert.ok(!clear(pt(6.55, 32)) && !clear(pt(6.55, 55)))
+  go(sim, pt(13, 55))
+  assert.equal(sim.lastGate, '南東改札口')
+  assert.ok(!sim.inside && sim.crossings === 1)
+  go(sim, pt(25, 55))
+  go(sim, pt(25, 22))
+  assert.ok(!sim.inside && sim.crossings === 1)
+  go(sim, along(gates[2], -pitch / 2, -2.3))
+  assert.equal(sim.lastGate, '東改札口')
+  assert.ok(sim.inside && sim.crossings === 2)
 }
 console.log(
   'Continuous stair travel, landings, handrails, lifts, escalators, platform loops and police pursuit passed',
@@ -296,3 +338,123 @@ for (const a of links) {
   }
 }
 console.log('Automatic escalator rides, fare boundary and all same-platform paths passed')
+
+// Kick windup, single impact, recovery, missed strike and reset.
+{
+  const sim = world()
+  Object.assign(sim.player, pt(3, 4.41))
+  const target = sim.passengers[7]
+  sim.startKick()
+  sim.strike()
+  assert.ok(sim.kick > 0 && sim.punch === 0)
+  for (let i = 0; i < 15; i++) sim.step(dt, 0, 0)
+  assert.equal(sim.phase, 'calm')
+  assert.equal(target.hit <= 0, true)
+  for (let i = 0; i < 3; i++) sim.step(dt, 0, 0)
+  assert.equal(sim.phase, 'responding')
+  assert.equal(sim.victim, target)
+  const cooldown = sim.kick
+  sim.startKick()
+  assert.equal(sim.kick, cooldown)
+  assert.ok(sim.impactTime > 0 && target.hit > 1.8)
+  until(sim, 'called')
+  until(sim, 'caught')
+  until(sim, 'calm', 4)
+  assert.equal(sim.kick, 0)
+  assert.equal(sim.impact, undefined)
+  sim.startKick()
+  for (let i = 0; i < 45; i++) sim.step(dt, 0, 0)
+  assert.equal(sim.phase, 'calm')
+  assert.equal(sim.impact, undefined)
+  Object.assign(sim.player, pt(3, 4.41))
+  sim.startKick()
+  sim.kickTarget.x += 4
+  for (let i = 0; i < 45; i++) sim.step(dt, 0, 0)
+  assert.equal(sim.phase, 'calm')
+}
+{
+  const sim = world()
+  const pick = (code) => links.find((l) => l.code === code)
+  go(sim, pick('J').entry)
+  assert.equal(sim.lastGate, '南改札口')
+  walkSteps(sim, pick('J'), true)
+  go(sim, pt(11.8, -68))
+  assert.ok(!clear(pt(7.8, -74)) && clear(pt(7.8, -68)))
+  go(sim, pick('S').exit)
+  walkSteps(sim, pick('S'), false)
+  go(sim, along(gates[2], -pitch / 2, -2.3))
+  assert.equal(sim.crossings, 2)
+  assert.equal(sim.inside, true)
+}
+for (const [end, gate] of [
+  [pt(-42, 28), '南改札口'],
+  [pt(48, -26), '北改札口'],
+  [pt(48, 21), '東改札口'],
+]) {
+  const sim = world()
+  go(sim, end)
+  assert.ok(!sim.inside && sim.lastGate === gate, gate + ' via ' + sim.lastGate)
+}
+for (const x of [-11, 21]) {
+  const sim = world()
+  const l = links.find((l) => l.code === 'N')
+  go(sim, l.entry)
+  walkSteps(sim, l, true)
+  go(sim, pt(x, -146))
+  assert.equal(zone(sim.player), 67)
+}
+console.log('Kick timing and misses, public south crossing, station bridges and side platforms passed')
+
+// Close all ticket lanes in a copy of the walking grid. Check every reachable
+// cell, including corners that would never appear on a shortest route.
+function regions(x0, z0, width, depth, step) {
+  const nx = Math.round(width / step),
+    nz = Math.round(depth / step)
+  const grid = new Int16Array(nx * nz)
+  for (let i = 0; i < grid.length; i++) {
+    const p = pt(x0 + (i % nx) * step, z0 + Math.floor(i / nx) * step)
+    if (
+      clear(p) &&
+      !gates.some(
+        (g) => Math.abs(fromGate(g, p)) <= step && Math.abs(lateral(g, p)) <= (pitch * g.lanes) / 2,
+      )
+    )
+      grid[i] = -1
+  }
+  let count = 0
+  for (let i = 0; i < grid.length; i++) {
+    if (grid[i] !== -1) continue
+    const queue = [i]
+    grid[i] = ++count
+    for (const j of queue) {
+      for (const k of [j - 1, j + 1, j - nx, j + nx]) {
+        if (grid[k] !== -1) continue
+        grid[k] = count
+        queue.push(k)
+      }
+    }
+  }
+  const at = ({ x, z }) => grid[Math.round((x - x0) / step) + nx * Math.round((z - z0) / step)]
+  return { count, at }
+}
+for (const step of [0.25, 0.2]) {
+  const up = regions(-50, -40, 100, 100, step)
+  const ground = regions(-41, -153, 87, 93, step)
+  assert.equal(up.count, 4, 'With gates closed: paid hall, north, southwest and east/southeast')
+  const sides = gates.map((g) => up.at(along(g, g.lanes % 2 ? 0 : pitch / 2, 2.3)))
+  assert.ok(sides.every((side) => side > 0 && side !== up.at(spawn)))
+  assert.equal(sides[2], sides[3])
+  assert.equal(new Set(sides).size, 3)
+  for (const l of links) {
+    assert.equal(up.at(l.entry) === up.at(spawn), typeof l.line === 'number', l.code)
+    assert.ok(ground.at(l.exit) > 0, l.code)
+    for (const other of links)
+      assert.equal(
+        ground.at(l.exit) === ground.at(other.exit),
+        l.line === other.line,
+        l.code + ' / ' + other.code,
+      )
+  }
+  assert.equal(ground.count, 7, 'Separate boarding, alighting and street zones')
+}
+console.log('Sealed-gate walkability scan passed on both floors at 25 cm and 20 cm')

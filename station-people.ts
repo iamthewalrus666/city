@@ -1,14 +1,14 @@
 import * as T from 'three'
-import { type Person, type Station, worldPoint } from './station'
+import * as shape from './station-shapes'
+import { celPaint } from './station-light'
+import { type Person, type Station, worldPoint, kickDuration } from './station'
 const { sin, cos, PI } = Math
 const cube = new T.BoxGeometry(),
   oval = new T.SphereGeometry(0.5, 14, 10),
-  tube = new T.CylinderGeometry(0.5, 0.5, 1, 12),
-  skirt = new T.CylinderGeometry(0.34, 0.5, 1, 16)
-const taper = new T.ConeGeometry(0.5, 1, 8)
+  tube = new T.CylinderGeometry(0.5, 0.5, 1, 12)
 const ink = 0x141b32,
   navy = 0x253354,
-  skin = 0xffc19d,
+  skin = 0xffd4b5,
   white = 0xfff6e6,
   gold = 0xffc465,
   tie = 0x9c1e42
@@ -31,9 +31,9 @@ function figure(role: Role, i: number) {
     official = staff || police
   const female = girl || (!student && !official && i % 2 === 1)
   const hair = girl
-    ? 0x743a2d
+    ? 0x893541
     : student || official
-      ? 0x18223b
+      ? 0x1b3152
       : [0x332227, 0x532b20, 0x202638, 0x824227, 0x34252b][i % 5]
   const coat = student
     ? navy
@@ -68,78 +68,191 @@ function figure(role: Role, i: number) {
     pieces.push({ p, c: new T.Color(color) })
     return p
   }
-  // Head, layered fringe and painted highlights.
-  add(chest, skin, 0, 0.48, 0, 0.132, 0.19, 0.13, tube)
-  add(head, skin, 0, 0.135, -0.029, 0.352, 0.395, 0.335)
-  add(head, hair, 0, 0.215, 0.018, 0.392, 0.365, 0.374)
-  add(head, hair, 0, 0.13, 0.071, 0.371, 0.34, 0.292)
-  if (female) {
-    add(head, hair, 0, 0.08, 0.119, 0.412, 0.438, 0.258)
-    for (let k = -3; k <= 3; k++) {
+  const skinTone = official ? 0xf9ba91 : skin
+  add(chest, skinTone, 0, 0.458, 0, 0.119, 0.176, 0.124, tube)
+  add(head, skinTone, 0, 0, 0, 1, 1, 1, shape.face)
+  const amber = girl ? 0xb94b24 : student ? 0x245b88 : 0x6d4943
+  const gleam = girl ? 0xffc15e : student ? 0x5de7f3 : 0xe9a677
+  const high = girl ? 0xe38c59 : student ? 0x527ca8 : 0xa97052
+  const low = girl ? 0x582039 : student ? 0x121832 : hair
+  const eyes: T.Group[] = []
+  const hairRig = group(head, 0, 0.221, 0.1)
+  const ribbonRig = group(head, 0.149, 0.178, 0.124)
+  const locks: T.Mesh[] = []
+  // A flattened lower face, swept bangs and iris/eyelash layers.
+  for (const s of [-1, 1]) {
+    add(head, skinTone, 0.164 * s, 0.095, -0.012, 0.055, 0.087, 0.045)
+    add(head, 0xee927c, s * 0.098, 0.059, -0.166, 0.053, 0.017, 0.013, oval, -s * 0.03)
+    const eye = group(head, s * 0.071, 0.11, -0.182)
+    eye.rotation.y = -s * 0.17
+    eyes.push(eye)
+    add(eye, white, 0, 0, 0, 0.083, 0.067, 0.019)
+    add(eye, 0x27162d, -s * 0.003, 0, -0.009, 0.055, 0.069, 0.01)
+    add(eye, amber, -s * 0.003, -0.005, -0.014, 0.049, 0.056, 0.009)
+    add(eye, gleam, -s * 0.002, -0.018, -0.018, 0.04, 0.025, 0.006)
+    add(eye, 0x201329, -s * 0.003, 0.004, -0.02, 0.025, 0.043, 0.007)
+    add(eye, 0xfff8e2, -0.008, 0.012, -0.025, 0.016, 0.017, 0.008)
+    add(eye, white, 0.011, -0.014, -0.023, 0.008, 0.008, 0.006)
+    add(head, 0x38182c, 0.073 * s, 0.139, -0.188, 0.093, 0.015, 0.019, oval, s * 0.12)
+    add(head, low, 0.118 * s, 0.141, -0.18, 0.029, 0.01, 0.011, oval, s * 0.46)
+    add(head, low, s * 0.076, 0.173, -0.178, 0.077, 0.011, 0.015, oval, s * 0.061)
+    if (girl) add(head, gold, s * 0.169, 0.054, -0.049, 0.016, 0.044, 0.014, oval)
+  }
+  add(head, 0xcc7670, 0, 0.058, -0.189, 0.012, 0.012, 0.012)
+  const mouth = add(head, 0xa84555, 0, 0.015, -0.182, 0.048, 0.007, 0.011)
+  add(head, hair, 0, 0.245, 0.018, 0.392, 0.315, 0.376)
+  add(head, low, 0, 0.133, 0.081, 0.362, 0.301, 0.258)
+  for (let j = -4; j <= 4; j++) {
+    const a = j * 0.214
+    const y = 0.257 + 0.013 * cos(j * 2.1)
+    const width = 0.089 + cos(j) * 0.014
+    // A diagonal part and overlapping tapered locks following the forehead.
+    add(
+      head,
+      j % 3 === 0 ? low : hair,
+      0.174 * sin(a),
+      y,
+      -0.172 * cos(a),
+      width,
+      0.222 + 0.044 * sin(j * 2.6),
+      0.081,
+      shape.fringe,
+      0.26 + 0.38 * a,
+      -0.28,
+    )
+    if (student)
       add(
         head,
-        girl && k % 2 ? 0x66322c : hair,
-        k * 0.054,
-        0.045,
-        0.204 - 0.008 * k * k,
-        0.093,
-        0.34,
-        0.082,
+        high,
+        0.175 * sin(a),
+        y + 0.019,
+        -0.209 * cos(a),
+        width * 0.32,
+        0.014,
+        0.009,
         oval,
-        k * 0.073,
-        -0.12,
+        -0.3 + 0.12 * j,
       )
-      if (girl)
-        add(
-          head,
-          0x995039,
-          k * 0.05,
-          0.183 - Math.abs(k) * 0.012,
-          0.225 - 0.006 * k * k,
-          0.046,
-          0.023,
-          0.023,
-          oval,
-          -k * 0.16,
-        )
-    }
   }
-  const eyes: T.Mesh[] = []
-  for (const side of [-1, 1]) {
-    add(head, skin, side * 0.171, 0.107, -0.019, 0.058, 0.1, 0.04)
-    add(head, white, side * 0.071, 0.117, -0.182, 0.077, 0.079, 0.022)
-    eyes.push(add(head, ink, side * 0.069, 0.114, -0.195, 0.052, 0.078, 0.014))
-    eyes.push(add(head, girl ? 0xad5a24 : 0x407998, side * 0.069, 0.103, -0.202, 0.037, 0.038, 0.009))
-    eyes.push(add(head, white, side * 0.069 - 0.011, 0.13, -0.207, 0.014, 0.016, 0.008))
-    add(head, ink, side * 0.071, 0.154, -0.189, 0.083, 0.012, 0.019, cube, side * 0.1)
-    add(head, hair, side * 0.075, 0.189, -0.177, 0.083, 0.011, 0.024, oval, side * 0.13)
-    add(head, hair, side * 0.165, 0.123, -0.065, 0.08, female ? 0.41 : 0.23, 0.144, oval, side * 0.08)
-    if (student) {
-      add(chest, white, side * 0.057, 0.407, -0.111, 0.115, 0.15, 0.04, cube, side * 0.46)
-      add(chest, 0x344876, side * 0.13, 0.339, -0.14, 0.087, 0.221, 0.034, cube, -side * 0.32)
-      add(chest, bag, side * 0.156, 0.26, 0.001, 0.046, 0.414, 0.312, cube, side * 0.07)
-    }
-  }
-  add(head, 0xb15b55, 0, 0.032, -0.172, 0.063, 0.01, 0.012)
-  for (let k = -3; k <= 3; k++) {
-    const a = k / 3
+  for (const s of [-1, 1]) {
     add(
       head,
       hair,
-      a * 0.141,
-      0.264 + 0.027 * Math.abs(a),
-      -0.145 + Math.abs(a) * 0.054,
-      0.096,
-      0.192 - 0.036 * Math.abs(a),
-      0.1,
-      taper,
-      a * 0.23 + PI + 0.2,
-      0.16,
+      s * 0.163,
+      0.129,
+      -0.071,
+      0.094,
+      female ? 0.416 : 0.225,
+      0.127,
+      shape.fringe,
+      0.09 * s,
+      -0.08,
     )
-    if (!female) add(head, hair, a * 0.139, 0.354, 0.024, 0.136, 0.157, 0.184, taper, -a * 0.95 - 0.33)
+    add(head, hair, s * 0.173, 0.225, 0.041, 0.091, 0.275, 0.211, shape.lock, 0.12 * s, 0.14)
+    if (girl) {
+      add(head, high, s * 0.18, 0.195, -0.117, 0.027, 0.089, 0.011, shape.fringe, 0.097 * s)
+      for (const y of [0.194, 0.222]) add(head, gold, -0.156, y, -0.135, 0.087, 0.011, 0.017, cube, 0.44)
+    }
+  }
+  if (female) {
+    for (let j = -4; j <= 4; j++) {
+      const a = j / 4,
+        h = (girl ? 0.46 : 0.35) + 0.06 * cos(j * 4.2)
+      const item = add(
+        hairRig,
+        j % 3 === 0 ? low : hair,
+        0.155 * a,
+        -0.088 + 0.039 * a * a,
+        0.071 - 0.094 * a * a,
+        0.122,
+        h,
+        0.159,
+        shape.lock,
+        a * 0.23,
+        -0.13,
+      )
+      locks.push(item)
+      add(
+        hairRig,
+        high,
+        0.158 * a,
+        0.011 - 0.04 * a * a,
+        0.149 - 0.103 * a * a,
+        0.049,
+        0.012 + 0.01 * cos(j * 0.74),
+        0.024,
+        oval,
+        -a * 0.32,
+      )
+    }
+  } else if (!official) {
+    for (let j = -4; j <= 4; j++) {
+      const a = j / 4
+      add(
+        head,
+        hair,
+        0.134 * a,
+        0.306 - 0.02 * a * a,
+        0.062,
+        0.131,
+        0.219,
+        0.205,
+        shape.lock,
+        PI - 0.84 * a + 0.2,
+        -0.38,
+      )
+      add(
+        head,
+        j % 2 ? hair : low,
+        0.14 * a,
+        0.142,
+        0.163 - 0.07 * a * a,
+        0.122,
+        0.252,
+        0.107,
+        shape.lock,
+        0.18 * a,
+        -0.06,
+      )
+      if (student)
+        add(head, high, 0.142 * a, 0.244, 0.205 - 0.06 * a * a, 0.067, 0.017, 0.016, oval, 0.19)
+    }
+  }
+  if (student) {
+    add(head, hair, 0.014, 0.386, 0.021, 0.046, 0.114, 0.059, shape.lock, PI - 0.68)
+    for (const s of [-1, 1]) {
+      add(chest, white, s * 0.059, 0.399, -0.116, 0.119, 0.138, 0.024, cube, s * 0.5)
+      add(chest, 0x394d81, s * 0.105, 0.324, -0.122, 0.076, 0.225, 0.024, cube, -s * 0.32)
+      add(chest, gold, s * 0.078, 0.306, -0.138, 0.008, 0.195, 0.008, cube, -s * 0.32)
+      add(chest, bag, s * 0.156, 0.262, 0.012, 0.041, 0.379, 0.307, cube, 0.066 * s)
+    }
   }
   if (girl) {
-    for (const y of [0.215, 0.247]) add(head, gold, -0.145, y, -0.138, 0.088, 0.011, 0.018, cube, 0.23)
+    // Asymmetric tied hair with spring motion and a small flower brooch.
+    for (let j = -1; j <= 1; j++)
+      add(
+        ribbonRig,
+        j === 0 ? hair : low,
+        0.057 * j + 0.043,
+        -0.184,
+        0.068,
+        0.102,
+        0.49 + 0.036 * j,
+        0.163,
+        shape.lock,
+        0.13 * j + 0.19,
+        -0.11,
+      )
+    for (const s of [-1, 1]) {
+      add(ribbonRig, 0x98214a, 0.05 * s, -0.042, 0.166, 0.049, 0.297, 0.032, shape.lock, s * 0.28, -0.24)
+      add(ribbonRig, 0xe55360, 0.055 * s, 0.026, 0.113, 0.145, 0.085, 0.076, oval, s * 0.56)
+    }
+    add(ribbonRig, gold, 0, 0.01, 0.166, 0.053, 0.059, 0.034)
+    add(ribbonRig, 0x1cbbbc, 0, 0.01, 0.186, 0.029, 0.034, 0.014)
+    for (let j = 0; j < 5; j++) {
+      const a = j * PI * 0.4
+      add(head, 0xffdf95, 0.183, 0.212 + 0.032 * sin(a), -0.065 + 0.03 * cos(a), 0.038, 0.05, 0.039)
+    }
   }
   if (official) {
     add(head, ink, 0, 0.34, 0, 0.452, 0.14, 0.415, tube)
@@ -147,70 +260,79 @@ function figure(role: Role, i: number) {
     add(head, ink, 0, 0.283, -0.133, 0.389, 0.04, 0.31, oval)
     add(head, gold, 0, 0.352, -0.213, 0.072, 0.071, 0.012, tube, 0, PI / 2)
   }
-  // School uniform, straps and satchel.
-  add(chest, coat, 0, 0.227, 0, 0.448, 0.49, 0.291, skirt, PI)
-  add(chest, coat, 0, 0.397, 0, 0.485, 0.132, 0.294)
-  add(chest, coat, 0, 0.025, 0, 0.406, 0.14, 0.263, skirt)
+  add(chest, coat, 0, 0, 0, 1, 1, 1, shape.blazer)
+  add(chest, student ? 0x152044 : coat, 0, -0.032, 0, 0.399, 0.062, 0.305, tube)
+  if (student) add(chest, gold, 0, -0.053, 0, 0.403, 0.009, 0.313, tube)
   if (student || official) {
-    add(chest, tie, 0, 0.355, -0.163, 0.058, 0.15, 0.025, cube)
-    add(chest, white, -0.127, 0.312, -0.135, 0.069, 0.041, 0.032, cube)
-    for (let j = 0; j < 3; j++) add(chest, gold, 0, 0.217 - j * 0.082, -0.145, 0.024, 0.024, 0.02)
+    add(chest, tie, 0, 0.337, -0.15, 0.059, 0.16, 0.024, shape.lock)
+    add(chest, gold, -0.123, 0.298, -0.123, 0.046, 0.051, 0.022, oval)
+    for (let k = 0; k < 3; k++) add(chest, gold, 0, 0.208 - 0.086 * k, -0.133, 0.021, 0.021, 0.021)
   }
   if (girl) {
-    for (const s of [-1, 1])
-      add(chest, tie, s * 0.058, 0.388, -0.186, 0.142, 0.086, 0.048, oval, s * 0.34)
-  }
-  if (student || (!official && i % 3 === 0)) {
-    const pack = group(chest, girl ? 0 : 0.053, 0.24, 0.195)
-    add(pack, bag, 0, 0, 0, 0.338, 0.38, 0.155, cube)
-    add(pack, bag, 0, 0.19, 0, 0.156, 0.073, 0.055, tube)
-    add(pack, 0x422736, 0, -0.15, 0.081, 0.321, 0.014, 0.013, cube)
-    add(pack, gold, 0, 0.075, 0.102, 0.048, 0.031, 0.015, cube)
-    for (const s of [-1, 1]) add(pack, bag, s * 0.179, -0.092, 0.012, 0.051, 0.142, 0.127, cube)
-    add(pack, girl ? 0x9f5439 : 0x38435a, 0, 0.086, 0.079, 0.342, 0.175, 0.037, cube)
     for (const s of [-1, 1]) {
-      add(pack, 0x422736, s * 0.104, -0.029, 0.091, 0.035, 0.129, 0.029, cube)
-      add(pack, gold, s * 0.104, -0.018, 0.112, 0.04, 0.032, 0.014, cube)
+      add(chest, 0xc52c4f, s * 0.049, 0.387, -0.171, 0.142, 0.081, 0.055, oval, s * 0.38)
+      add(chest, tie, s * 0.04, 0.315, -0.161, 0.059, 0.157, 0.028, shape.lock, s * 0.43)
+    }
+    add(chest, gold, 0, 0.383, -0.2, 0.056, 0.055, 0.027)
+    add(chest, 0x2ccacc, 0, 0.383, -0.215, 0.026, 0.029, 0.012)
+  }
+  const pack = group(chest, student ? 0 : 0.044, 0.222, 0.186)
+  if (student || (!official && i % 3 === 0)) {
+    add(pack, bag, 0, 0, 0, 1, 1, 1, shape.pack)
+    add(pack, 0x402038, 0, 0.074, 0.032, 0.313, 0.172, 0.141, oval)
+    add(pack, girl ? 0xb75136 : 0x365488, 0, 0.092, 0.038, 0.306, 0.16, 0.142, oval)
+    add(pack, bag, 0, 0.173, 0, 0.114, 0.05, 0.038, tube)
+    for (const s of [-1, 1]) {
+      add(pack, bag, s * 0.154, -0.068, 0.026, 0.061, 0.131, 0.105, oval)
+      add(pack, 0x402237, s * 0.076, -0.013, 0.099, 0.027, 0.137, 0.025, cube)
+      add(pack, gold, s * 0.076, -0.027, 0.116, 0.032, 0.029, 0.009, cube)
+      add(pack, 0x4f2031, s * 0.076, -0.025, 0.122, 0.016, 0.014, 0.007, cube)
+    }
+    if (student) {
+      add(pack, gold, 0, 0.057, 0.115, 0.036, 0.036, 0.007, cube, PI * 0.25)
+      add(pack, 0x34c6cf, 0, 0.057, 0.12, 0.023, 0.023, 0.006, cube, PI * 0.25)
+      add(pack, gold, 0.137, -0.095, 0.081, 0.008, 0.091, 0.009, tube)
+      add(pack, girl ? 0xffb24f : 0x5adfea, 0.138, -0.146, 0.084, 0.035, 0.054, 0.026, oval)
     }
   }
+  const hem: T.Group[] = []
   if (girl) {
-    add(hips, 0x333856, 0, -0.172, 0, 0.564, 0.456, 0.415, skirt)
-    for (let j = 0; j < 16; j++) {
-      const a = (j * PI) / 8
-      const pleat = add(
-        hips,
-        j % 2 ? 0x424561 : 0x373c5b,
-        sin(a) * 0.237,
-        -0.174,
-        cos(a) * 0.171,
-        0.093,
-        0.449,
-        0.031,
-        cube,
-      )
-      pleat.rotation.set(0.139, a, 0, 'YXZ')
+    add(hips, ink, 0, -0.043, 0, 0.39, 0.178, 0.288, oval)
+    for (let j = 0; j < 24; j++) {
+      const a = (j * PI) / 12,
+        fold = group(hips)
+      fold.rotation.y = a
+      fold.scale.set(1.29, 1, 1)
+      add(fold, j % 2 ? 0x293460 : 0x394973, 0, 0, 0, 1, 1, 1, shape.pleat)
+      add(fold, 0x182446, 0, -0.335, 0.205, 0.093, 0.033, 0.034, cube)
+      add(fold, 0xf1c883, 0, -0.322, 0.222, 0.076, 0.007, 0.006, cube)
+      hem.push(fold)
     }
-    add(hips, 0x252d49, 0, -0.389, 0, 0.566, 0.037, 0.422, tube)
   }
   const arms: T.Group[] = [],
     forearms: T.Group[] = [],
     legs: T.Group[] = [],
     knees: T.Group[] = []
   for (const s of [-1, 1]) {
-    const leg = group(hips, s * 0.102, 0, 0),
+    const leg = group(hips, s * 0.088, 0, 0),
       knee = group(leg, 0, -0.39)
     legs.push(leg)
     knees.push(knee)
-    add(leg, girl ? ink : 0x323446, 0, -0.195, 0, 0.162, 0.427, 0.176, tube)
+    add(leg, girl ? 0x202540 : 0x313a56, 0, 0, 0, 1, 1, 1, shape.thigh)
     add(knee, ink, 0, -0.021, 0, 0.154, 0.138, 0.163)
-    add(knee, ink, 0, -0.195, 0, girl ? 0.105 : 0.143, 0.4, 0.142, tube)
-    add(knee, 0x241d2b, 0, -0.396, -0.039, 0.164, 0.125, 0.283)
-    add(knee, 0x161b27, 0, -0.439, -0.039, 0.157, 0.036, 0.25, cube)
-    const arm = group(chest, s * 0.226, 0.403, 0),
+    add(knee, ink, 0, 0, 0, girl ? 1 : 1.23, 1, 1, shape.shin)
+    add(knee, 0x442532, 0, -0.402, 0, 1, 1, 1, shape.boot)
+    add(knee, 0x211a30, 0, -0.447, 0, 0.148, 0.032, 0.263, oval)
+    if (student) {
+      add(knee, 0x734436, 0, -0.364, -0.077, 0.129, 0.022, 0.051, oval)
+      add(knee, gold, 0, -0.353, -0.077, 0.049, 0.012, 0.023, cube)
+    }
+    const arm = group(chest, s * 0.203, 0.403, 0),
       forearm = group(arm, 0, -0.269, 0)
     arms.push(arm)
     forearms.push(forearm)
-    add(arm, coat, 0, -0.12, 0, 0.152, 0.357, 0.165)
+    add(arm, coat, 0, 0, 0, 1, 1, 1, shape.sleeve)
+    if (student) add(forearm, gold, 0, -0.195, 0, 0.123, 0.014, 0.139, tube)
     add(forearm, coat, 0, -0.103, 0, 0.12, 0.276, 0.136, tube)
     add(forearm, white, 0, -0.238, 0, 0.118, 0.044, 0.126, tube)
     add(forearm, skin, 0, -0.306, -0.012, 0.092, 0.132, 0.103)
@@ -221,6 +343,8 @@ function figure(role: Role, i: number) {
   phone.rotation.x = -0.34
   const scale = student ? (girl ? 0.958 : 1.012) : official ? 1 : 0.925 + (i % 4) * 0.033
   root.scale.setScalar(scale)
+  let last = -1,
+    weight = 0
   return {
     root,
     pieces,
@@ -230,28 +354,91 @@ function figure(role: Role, i: number) {
       const sitting = role === 'seat',
         lean = role === 'lean'
       const look = !player && n.phone,
-        reading = look && !(staff || police)
-      const hit = !player && n.hit > 0,
-        punch = player && n.punch > 0
-      const phase = sin(t * (player ? 10 : 6.8) + i) * Math.min(1, p.walk)
+        reading = look && !official
+      const dt = Math.min(0.15, Math.max(0, t - last))
+      const hit = player ? 0 : Math.max(0, n.hit)
+      const punch = player ? Math.max(0, n.punch) : 0
+      const kt = player && n.kick > 0 ? kickDuration - n.kick : -1
+      const smooth = (a: number, b: number, x: number) => T.MathUtils.smoothstep(x, a, b)
+      const chamber = smooth(0, 0.15, kt) * (1 - smooth(0.38, 0.62, kt))
+      const extend = smooth(0.13, 0.27, kt) * (1 - smooth(0.32, 0.47, kt))
+      const jab = smooth(0.0, 0.12, 0.38 - punch) * (1 - smooth(0.15, 0.38, 0.38 - punch))
+      const hurt = smooth(0.2, 1.5, hit)
+      const action = Math.max(jab, chamber)
+      const snap = t < last || t - last > 0.28
+      const axis = Math.atan2(sin(p.yaw - root.rotation.y), cos(p.yaw - root.rotation.y))
+      root.rotation.y += axis * (snap ? 1 : 1 - Math.exp(-dt * (kt >= 0 || punch > 0 ? 29 : 16)))
+      const moving = Math.min(1, p.walk * 0.95)
+      weight = snap ? moving : T.MathUtils.damp(weight, moving, 15, dt)
+      last = t
+      const walk = weight * (1 - action),
+        sprint = Math.min(1, p.walk / 4.3)
+      const cycle = player ? (n.stride * PI) / 1.14 : t * (official ? 10.8 : 5.55) + i
+      const phase = sin(cycle) * walk
+      const breath = sin(2.48 * t + i * 0.7)
       const location = worldPoint(p)
       root.position.set(location.x, location.y, location.z)
-      root.rotation.y = p.yaw
-      hips.position.y = sitting ? 0.565 : 0.85 + Math.abs(phase) * 0.042
+      hips.position.set(
+        -0.072 * chamber + 0.019 * phase,
+        sitting
+          ? 0.54
+          : 0.868 +
+              walk * (0.009 - 0.036 * cos(2 * cycle)) -
+              0.053 * chamber +
+              0.055 * extend +
+              0.004 * breath,
+        0,
+      )
+      hips.rotation.y = -phase * 0.1 + 0.32 * extend
+      hips.rotation.z = phase * 0.043 + 0.066 * chamber
       for (let k = 0; k < 2; k++) {
-        const dir = k ? 1 : -1
-        const climb = p.stair && !p.stair.moving ? Math.max(0, phase * dir) * 0.38 : 0
-        legs[k].rotation.x = sitting ? 1.55 : lean ? 0.21 + dir * 0.09 : phase * dir * 0.56 + climb
-        knees[k].rotation.x = sitting
-          ? -1.6
-          : lean
-            ? -0.07
-            : -Math.max(0, phase * dir) * 0.68 - climb * 1.25
-        arms[k].rotation.order = 'YXZ'
-        arms[k].rotation.y = reading ? dir * 0.425 : 0
-        arms[k].rotation.z = reading ? 0 : dir * 0.13
-        arms[k].rotation.x = reading ? 0.295 : -phase * dir * 0.42
-        forearms[k].rotation.x = reading ? 1.55 : 0.16 + Math.abs(phase) * 0.2
+        const s = k ? 1 : -1
+        const f = phase * s
+        const lift = Math.max(0, s * cos(cycle)) * walk
+        const stairs = p.stair && !p.stair.moving
+        const knee = lift * (0.61 + 0.63 * sprint + (stairs ? 0.43 : 0))
+        legs[k].rotation.set(
+          sitting
+            ? 1.55
+            : lean
+              ? 0.15 + s * 0.081
+              : f * (0.41 + 0.33 * sprint) + knee * 0.54 + (stairs ? 0.14 : 0),
+          0,
+          s * 0.026,
+        )
+        knees[k].rotation.x = sitting ? -1.59 : lean ? -0.07 : -knee - 0.055
+        arms[k].rotation.set(
+          reading ? 0.295 : -f * (0.26 + 0.45 * sprint),
+          reading ? s * 0.425 : 0,
+          reading ? 0 : s * (0.126 + 0.077 * walk),
+          'YXZ',
+        )
+        forearms[k].rotation.x = reading ? 1.55 : 0.16 + walk * (0.28 + 0.55 * sprint)
+      }
+      if (chamber > 0) {
+        legs[1].rotation.set(1.41 * chamber + 0.51 * extend, -0.22 * extend, 0.14 * chamber)
+        knees[1].rotation.x = -1.89 * chamber + 1.74 * extend
+        legs[0].rotation.x = -0.04 + 0.29 * chamber - 0.27 * extend
+        knees[0].rotation.x = -0.43 * chamber + 0.389 * extend
+        arms[0].rotation.x += chamber * 0.64
+        arms[1].rotation.x -= chamber * 0.62
+        for (let k = 0; k < 2; k++) {
+          forearms[k].rotation.x += chamber * (k ? 0.9 : 1.25)
+          arms[k].rotation.z += (k ? 1 : -1) * chamber * 0.48
+        }
+      }
+      if (jab) {
+        arms[1].rotation.x = 1.48 * jab
+        arms[1].rotation.y = -0.28 * jab
+        forearms[1].rotation.x = 0.18 + 1.1 * (1 - jab)
+        forearms[0].rotation.x += 1.6 * jab
+      }
+      for (let j = 0; j < hem.length; j++) {
+        const a = (j * PI) / 12,
+          front = Math.max(0, -cos(a))
+        const step = Math.max(0, legs[sin(a) >= 0 ? 1 : 0].rotation.x)
+        hem[j].rotation.set(front * (step * 0.67 + 0.31 * chamber) + 0.028 * breath, a, 0, 'XYZ')
+        hem[j].scale.z = 1 + 0.34 * walk + 0.28 * chamber + 0.021 * sin(t * 3 + j)
       }
       phone.visible = look
       if (staff && look) {
@@ -260,15 +447,36 @@ function figure(role: Role, i: number) {
         phone.position.set(0.203, 0.618, -0.064)
         phone.rotation.set(-0.25, PI / 2, 0)
       }
-      if (punch) {
-        arms[1].rotation.x = 1.42
-        forearms[1].rotation.x = 0.28
-        chest.rotation.y = -0.52 * sin(n.punch * 8)
-      } else chest.rotation.y = phase * 0.09
-      chest.rotation.x = hit ? -0.37 : lean ? 0.205 : sitting ? -0.115 : 0
-      head.rotation.x = reading ? -0.36 : sin(t * 1.35 + i) * 0.036
-      head.rotation.y = reading ? -0.1 : sin(t * 0.77 + i) * 0.108
-      for (const eye of eyes) eye.visible = (t + 0.57 * i) % 4 > 0.1
+      chest.rotation.set(
+        (lean ? 0.2 : sitting ? -0.125 : -walk * 0.16 * sprint) +
+          hurt * 0.28 +
+          0.29 * extend -
+          0.17 * jab,
+        0.19 * phase + 0.38 * jab - 0.55 * extend + 0.03 * breath,
+        0.19 * chamber - phase * 0.047,
+      )
+      head.rotation.set(
+        reading ? -0.36 : breath * 0.028 + 0.085 * walk - 0.16 * extend - 0.25 * hurt,
+        reading ? -0.1 : sin(t * 0.82 + i) * 0.118 - 0.12 * phase + 0.24 * extend - 0.26 * jab,
+        -0.095 * chamber,
+      )
+      const blink = 1 - smooth(0.015, 0.082, Math.abs(((t + i * 0.721) % 4.13) - 2.38))
+      for (const eye of eyes) eye.scale.y = Math.max(0.09, 1 - blink - 0.76 * hurt)
+      mouth.scale.y = 0.007 + 0.027 * hurt
+      hairRig.rotation.set(
+        -0.062 - 0.17 * walk + 0.08 * phase + 0.2 * extend,
+        0.106 * phase,
+        0.05 * breath,
+      )
+      ribbonRig.rotation.set(
+        -0.11 - 0.24 * walk - 0.14 * phase + 0.13 * extend,
+        0.135 * phase,
+        0.11 * sin(t * 3) + 0.2 * chamber,
+      )
+      for (let j = 0; j < locks.length; j++)
+        locks[j].rotation.x = -0.16 - 0.05 * sin(t * 2 + j * 0.41) - 0.12 * walk
+      pack.rotation.x = -0.12 - 0.06 * walk * cos(cycle * 2)
+      pack.position.y = 0.213 + 0.022 * walk * sin(cycle * 2 - 0.57)
       root.updateMatrixWorld()
     },
   }
@@ -287,13 +495,7 @@ export function crowd(scene: T.Scene, sim: Station, hero: 'boy' | 'girl', shadow
     return m
   })
   const instances = new Map<T.BufferGeometry, T.InstancedMesh>()
-  const gradient = new T.DataTexture(
-    new Uint8Array([76, 76, 76, 255, 139, 139, 139, 255, 227, 227, 227, 255, 255, 255, 255, 255]),
-    4,
-    1,
-  )
-  gradient.needsUpdate = true
-  const material = new T.MeshToonMaterial({ gradientMap: gradient })
+  const material = celPaint(true)
   const frustum = new T.Frustum(),
     projection = new T.Matrix4()
   const bounds = new T.Sphere(new T.Vector3(), 1.24)
@@ -321,7 +523,7 @@ export function crowd(scene: T.Scene, sim: Station, hero: 'boy' | 'girl', shadow
         if (!p.visible || !p.parent!.visible) continue
         let batch = instances.get(p.geometry)
         if (!batch) {
-          batch = new T.InstancedMesh(p.geometry, material, figures.length * 70)
+          batch = new T.InstancedMesh(p.geometry, material, figures.length * 88)
           batch.count = 0
           batch.frustumCulled = false
           batch.instanceMatrix.setUsage(T.DynamicDrawUsage)

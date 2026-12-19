@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { celPaint, atmosphere, concourseTiles } from './station-light'
 import {
   Station,
   links,
@@ -8,10 +9,17 @@ import {
   lowerBenches,
   decks,
   exitDivider,
+  arrivalWall,
+  bridgePiers,
   outline,
   hall,
   edges,
-  platformNames,
+  destination,
+  plazaTrees,
+  crossingFences,
+  viaduct,
+  amenities,
+  worldPoint,
   type Shop,
   along,
   fromGate,
@@ -65,8 +73,10 @@ function canvas(w: number, h: number, draw: (c: CanvasRenderingContext2D) => voi
   return tex
 }
 export function buildStation(scene: T.Scene, sim: Station) {
-  scene.background = new T.Color(0xffe7c7)
-  scene.fog = new T.FogExp2(0xffeedb, 0.016)
+  const updateSky = atmosphere(scene)
+  const paint = celPaint()
+  scene.background = new T.Color(0xc0e6ff)
+  scene.fog = new T.FogExp2(0xc2e1ff, 0.019)
   const ambient = new T.HemisphereLight(0xfff6eb, 0xd5ddff, 2)
   const sun = new T.DirectionalLight(0xffe4c3, 2.05)
   sun.position.set(8, 18, 6)
@@ -118,6 +128,7 @@ export function buildStation(scene: T.Scene, sim: Station) {
     layer.add(m)
     return m
   }
+  const plaques = new Map<string, T.Texture>()
   function board(
     text: string,
     en: string,
@@ -131,19 +142,35 @@ export function buildStation(scene: T.Scene, sim: Station) {
     light = '#fffce4',
   ) {
     const scale = navigator.maxTouchPoints > 0 ? 2 / 3 : 1
-    const tex = canvas(Math.round(768 * scale), Math.round(176 * scale), (c) => {
-      c.scale(scale, scale)
-      c.fillStyle = color
-      c.fillRect(0, 0, 768, 176)
-      c.fillStyle = light
-      c.fillRect(10, 160, 748, 4)
-      c.textAlign = 'center'
-      c.font = 'bold 74px "Noto Sans CJK JP",sans-serif'
-      c.fillText(text, 384, 92, 718)
-      c.font = '500 36px sans-serif'
-      c.fillText(en, 384, 141, 716)
-    })
+    const id = [text, en, color, light].join('|')
+    const tex =
+      plaques.get(id) ??
+      canvas(Math.round(768 * scale), Math.round(176 * scale), (c) => {
+        c.scale(scale, scale)
+        c.fillStyle = color
+        c.fillRect(0, 0, 768, 176)
+        c.fillStyle = light
+        c.fillRect(10, 160, 748, 4)
+        c.textAlign = 'center'
+        c.font = 'bold 74px "Noto Sans CJK JP",sans-serif'
+        c.fillText(text, 384, 92, 718)
+        c.font = '500 36px sans-serif'
+        c.fillText(en, 384, 141, 716)
+      })
+    plaques.set(id, tex)
     image(tex, x, y, z, w, h, angle).material.side = T.FrontSide
+  }
+  const halo = canvas(96, 96, (c) => {
+    const g = c.createRadialGradient(48, 48, 1, 48, 48, 48)
+    g.addColorStop(0, '#fff8cd8c')
+    g.addColorStop(0.29, '#ffe3ab38')
+    g.addColorStop(1, '#ffc59700')
+    c.fillStyle = g
+    c.fillRect(0, 0, 96, 96)
+  })
+  function lamp(x: number, y: number, z: number, w: number, h: number, angle = 0) {
+    const glow = image(halo, x, y, z, w, h, angle, false, true)
+    glow.material.blending = T.AdditiveBlending
   }
   const shade = canvas(128, 128, (c) => {
     const g = c.createRadialGradient(64, 64, 10, 64, 64, 64)
@@ -180,10 +207,7 @@ export function buildStation(scene: T.Scene, sim: Station) {
       ),
     )
   }
-  const floor = new T.Mesh(
-    new T.ShapeGeometry(floorShape),
-    new T.MeshBasicMaterial({ map: pavement, side: T.DoubleSide }),
-  )
+  const floor = new T.Mesh(new T.ShapeGeometry(floorShape), concourseTiles(pavement))
   floor.rotation.x = -PI / 2
   layer.add(floor)
   for (const s of [-1, 1]) {
@@ -207,7 +231,7 @@ export function buildStation(scene: T.Scene, sim: Station) {
     image(tex, x, 0.026, z, 0.38, l, across ? PI / 2 : 0, true)
   }
   strip(0, -19.5, 18.4)
-  strip(2, -20.76, 4, true)
+  strip(0.85, -20.75, 1.7, true)
   strip(-5.38, 0, 20.6)
   strip(5.38, 0, 20.6)
   strip(0, -10.25, 11, true)
@@ -216,32 +240,22 @@ export function buildStation(scene: T.Scene, sim: Station) {
   strip(13, 33.9, 39.6)
   strip(15.5, 16.25, 15, true)
   strip(8, 13.27, 5.98)
-  for (const z of [-7.55, 3.65]) {
+  for (const z of [-8.02, 3.65]) {
     strip(-7.12, z, 3.48, true)
     strip(6.85, z, 2.94, true)
     strip(-20, z, 2.94, true)
   }
-  strip(-2.23, -17.3, 4.45, true)
+  strip(-2.23, -18.05, 4.45, true)
   strip(-7.08, 13.75, 3.56, true)
   strip(8.94, 13.75, 1.88, true)
   strip(4.3, 16.25, 7.5, true)
   strip(0.6, 13.25, 6)
 
   // Amber pools of light from the skylight.
-  const glow = canvas(512, 512, (c) => {
-    const g = c.createLinearGradient(0, 0, 512, 512)
-    g.addColorStop(0, '#fff7ba05')
-    g.addColorStop(0.46, '#fff5b155')
-    g.addColorStop(1, '#ffeb9400')
-    c.fillStyle = g
-    c.transform(1, 0, -0.24, 1, 124, 0)
-    for (let x = 0; x < 4; x++) for (let z = 0; z < 6; z++) c.fillRect(x * 96, z * 84, 89, 80)
-  })
-  image(glow, 0, 0.029, 1, 16.8, 24, 0, true, true)
   // Interior walls, glass exits and an approximate silhouette outside.
   for (const b of barriers) {
     const outer = edges.includes(b)
-    const rail = b.z === 36.5 || b.z === 37.25 || (b.x === 19 && b.z > 26)
+    const rail = (b.x === 8.9 && b.z >= 26) || (b.z === 26 && b.x < 19) || b.z === 37
     if (!outer && !rail) part(tile, b.x, 2.45, b.z, b.w, 4.9, b.d)
     else {
       part(rail ? steel : 0x999499, b.x, rail ? 0.6 : 0.36, b.z, b.w, rail ? 1.2 : 0.72, b.d)
@@ -258,17 +272,42 @@ export function buildStation(scene: T.Scene, sim: Station) {
         )
     }
   }
+  // Exterior details are shared by both storeys.
+  const hallsLayer = layer
+  finishBatches()
+  layer = new T.Group()
+  scene.add(layer)
   for (let i = 0; i < 70; i++) {
     const t = i * 2.4,
       h = 4 + abs(sin(i * 9)) * 15
     const x = cos(t) * 63,
       z = sin(t) * 59
+    if ((abs(x) < 44 && z < 0) || abs(z) < 14 || (z > 36 && x > 0 && x < 38)) continue
     part(i % 3 ? 0xb0c0c9 : 0xd8bba1, x, h / 2 - 6, z, 7, h, 6)
     for (let j = 0; j < h; j += 2) part(0x74879a, x, j - 5, z, 7.1, 0.66, 6.1)
   }
-  part(0x756d63, 0, -6.6, 0, 160, 0.3, 160)
+  part(0x697288, 0, -6.6, 0, 160, 0.3, 160)
+  for (const [x, z, width, name, english] of [
+    [54, -26, 25, 'アクタ西宮', 'ACTA'],
+    [55, 23, 38, '阪急西宮ガーデンズ', 'NISHINOMIYA GARDENS'],
+    [-50, 27, 28, '兵庫県立芸術文化センター', 'PERFORMING ARTS CENTER'],
+    [-43, -34, 17, '甲風園', 'KOFUEN'],
+  ] as const) {
+    part(0xd4cabc, x, 3, z, 9, 17, width)
+    const face = -Math.sign(x)
+    for (let n = 0; n < 4; n++) {
+      part(0x58819d, x + face * 4.54, n * 3.7 - 3, z, 0.12, 2.4, width - 0.2)
+      for (let i = 1; i < width; i += 2.7)
+        part(0xc5d4d8, x + face * 4.63, n * 3.7 - 3, z - width / 2 + i, 0.18, 2.44, 0.11)
+    }
+    board(name, english, x + face * 4.82, 3.6, z, 8.86, 1.66, (face * PI) / 2, '#813247')
+  }
+  finishBatches()
+  layer = hallsLayer
   // Suspended ceiling and central glazed clerestory.
   for (const s of [-1, 1]) {
+    lamp(0, 4.64, 10.34 * s, 18, 1.16)
+    lamp(7.76 * s, 4.64, 0, 21, 1.2, PI / 2)
     part(0xf1e5d1, 22 * s, 4.9, -1.5, 28, 0.25, 55)
     part(0xefe3cd, 0, 4.9, s === 1 ? 18.25 : -19.75, 16, 0.25, s === 1 ? 15.5 : 18.5)
     part(0xded0bc, 8 * s, 5.38, 0, 0.25, 1.36, 21)
@@ -297,11 +336,9 @@ export function buildStation(scene: T.Scene, sim: Station) {
       part(0xd5bd9e, s * 7.91, 5.4, i, 0.12, 1.12, 0.055)
     }
   }
-  part(0xfffbec, 0, 7.7, 0, 16, 0.08, 22, bright)
+
   for (let x = -8; x <= 8; x += 2) part(0x879b9c, x, 7.53, 0, 0.11, 0.17, 22)
   for (const s of [-1, 1]) {
-    part(0xe1f5ff, s * 8.15, 6.89, 0, 0.07, 1.74, 21, bright)
-    part(0xe1f5ff, 0, 6.89, s * 10.64, 16, 1.74, 0.06, bright)
     for (let x = -8; x <= 8; x += 2) part(0x829697, x, 6.75, s * 10.46, 0.11, 1.5, 0.15)
   }
   for (let z = -10; z <= 10; z += 2) {
@@ -313,6 +350,8 @@ export function buildStation(scene: T.Scene, sim: Station) {
     for (let z = -23; z <= 54; z += 4) {
       if (
         (abs(x) < 9 && abs(z) < 11) ||
+        abs(x) > 35 ||
+        (z > 26 && (x < 7 || x > 19)) ||
         !hall.some((b) => abs(x - b.x) < b.w / 2 && abs(z - b.z) <= b.d / 2)
       )
         continue
@@ -440,7 +479,7 @@ export function buildStation(scene: T.Scene, sim: Station) {
   for (const b of shops) storefront(b)
   for (const [i, b] of offices.entries()) {
     part(i === 4 ? tile : steel, b.x, 2.28, b.z, b.w, 4.56, b.d)
-    if (i === 3) continue
+    if (i === 3 || i === 5) continue
     const facing = i === 1 || i === 2 ? -1 : i === 4 ? 1 : 0
     const x = b.x + facing * (b.w / 2 + 0.03),
       z = b.z + (facing ? 0 : b.d / 2 + 0.03)
@@ -475,6 +514,11 @@ export function buildStation(scene: T.Scene, sim: Station) {
   function elevator(b: Rect, dir: number, label: string, en: string) {
     const x = b.x + (dir * b.w) / 2
     part(0x718080, b.x, 2.33, b.z, b.w, 4.66, b.d)
+    for (const sign of [-1, 1]) {
+      const face = b.z + sign * (b.d / 2 + 0.02)
+      part(0x39516a, b.x, 1.18, face, b.w, 0.12, 0.04)
+      board('↕ ' + label, en, b.x, 2.34, face + sign * 0.012, b.w - 0.14, 0.72, sign === 1 ? 0 : PI)
+    }
     for (const side of [-1, 1]) {
       part(0xb3c0bf, x, 1.24, b.z + side * 0.47, 0.055, 2.48, 0.91)
       part(0x364652, x + dir * 0.035, 1.54, b.z + side * 0.45, 0.03, 0.82, 0.32)
@@ -486,8 +530,10 @@ export function buildStation(scene: T.Scene, sim: Station) {
   // A single mesh assembly spans both storeys. The last few metres of the
   // lower flight run below the slab, leaving headroom under the concourse.
   const lineEnglish = {
-    outside: 'Southeast Exit',
+    outside: 'South Exit',
+    northwest: 'Northwest Exit',
     1: 'Arrivals only',
+    4: 'Arrivals only',
     12: 'Kobe-sannomiya',
     34: 'Osaka-umeda',
     67: 'Takarazuka',
@@ -499,7 +545,7 @@ export function buildStation(scene: T.Scene, sim: Station) {
       mid = (lip + foot) / 2,
       edge = lip - dir * b.w
     const x = (s: number) => lip - dir * s
-    const accent = l.line === 67 ? 0x387e69 : l.line === 1 ? 0x963e41 : 0x304d7b
+    const accent = l.line === 67 ? 0x387e69 : l.line === 1 || l.line === 4 ? 0x963e41 : 0x304d7b
     const spans = moving
       ? [[0, run]]
       : [
@@ -592,10 +638,14 @@ export function buildStation(scene: T.Scene, sim: Station) {
         blocked
           ? '進入禁止　' + restriction
           : end
-            ? l.line === 'outside'
-              ? '↑ 2F　東改札口'
+            ? typeof l.line === 'string'
+              ? l.code === 'H'
+                ? '↑ 2F　北改札口'
+                : l.code === 'J'
+                  ? '↑ 2F　南改札口'
+                  : '↑ 2F　東改札口'
               : '↑ 2F　改札口'
-            : '↓ ' + platformNames[l.line],
+            : '↓ ' + destination(l),
         l.code +
           '   ' +
           (blocked ? (end ? 'Down only' : 'Up only') : end ? 'Concourse & Gates' : lineEnglish[l.line]),
@@ -623,7 +673,7 @@ export function buildStation(scene: T.Scene, sim: Station) {
     if (!moving) {
       // The fascia faces passengers on the landing before they reach the platform.
       board(
-        '↓ ' + platformNames[l.line],
+        '↓ ' + destination(l),
         lineEnglish[l.line],
         edge + dir * 0.093,
         -0.16,
@@ -675,7 +725,7 @@ export function buildStation(scene: T.Scene, sim: Station) {
       )
     }
   }
-  for (const l of links) if (l.lift) elevator(l.top, l.dir, platformNames[l.line], lineEnglish[l.line])
+  for (const l of links) if (l.lift) elevator(l.top, l.dir, destination(l), lineEnglish[l.line])
   for (const b of dividers) {
     part(steel, b.x, 0.6, b.z, b.w, 1.2, b.d)
     part(navy, b.x, 1.23, b.z, b.w, 0.08, b.d)
@@ -768,13 +818,115 @@ export function buildStation(scene: T.Scene, sim: Station) {
   board('↑ 中央コンコース', 'Concourse', 13, 3.48, 24.08, 4, 0.92)
   for (const s of [-1, 1]) {
     part(coal, 13 + s * 1.7, 4.32, 24, 0.053, 1, 0.053)
-    strip(13 + s * 3.21, 37, 21)
+    strip(13.9 + s * 3.21, 37, 21)
     for (let k = 0; k < 10; k++) {
-      part(0xf0e0cb, 13 + s * 4.02, 0.66, 27.6 + k * 2.1, 0.28, 0.92, 1.92)
-      part(0x673042, 13 + s * 4.02, 0.93, 27.6 + k * 2.1, 0.32, 0.13, 1.94)
+      part(0xf0e0cb, 13.9 + s * 4.02, 0.66, 27.6 + k * 2.1, 0.28, 0.92, 1.92)
+      part(0x673042, 13.9 + s * 4.02, 0.93, 27.6 + k * 2.1, 0.32, 0.13, 1.94)
     }
   }
   board('5　西宮北口　HK 08', 'Nishinomiya-kitaguchi', 17, 3.25, 32, 4.2, 1, -PI / 2)
+  // Canopied public decks on both sides of the elevated Imazu platform.
+  function canopy(x: number, z: number, width: number, depth: number) {
+    part(0xd7dfdf, x, 4.98, z, width, 0.21, depth)
+    const alongX = width > depth,
+      length = alongX ? width : depth,
+      span = alongX ? depth : width
+    for (let side of [-1, 1]) {
+      const dx = alongX ? 0 : side * (width * 0.5 - 0.5),
+        dz = alongX ? side * (depth * 0.5 - 0.5) : 0
+      part(teal, x + dx, 4.68, z + dz, alongX ? width : 0.16, 0.45, alongX ? 0.16 : depth)
+      for (let u = -length / 2 + 1.4; u < length / 2; u += 4.3) {
+        const xx = x + dx + (alongX ? u : 0),
+          zz = z + dz + (alongX ? 0 : u)
+        part(steel, xx, 2.32, zz, 0.115, 4.64, 0.115)
+        if (side > 0)
+          part(
+            0xfff5d5,
+            x + (alongX ? u : 0),
+            4.81,
+            z + (alongX ? 0 : u),
+            alongX ? 0.14 : span * 0.46,
+            0.07,
+            alongX ? span * 0.46 : 0.14,
+            bright,
+          )
+      }
+    }
+  }
+  canopy(40.5, -26.05, 17, 5.5)
+  canopy(-30, 28, 26, 6)
+  canopy(42.5, 22, 13, 8)
+  canopy(25.5, 39.5, 13, 27)
+  canopy(20.45, 56, 23.1, 6)
+  part(0xeddcc5, -15, 4.91, -34, 16, 0.24, 10.5)
+  part(0xeddcc5, -5, 4.91, 30, 24, 0.24, 10)
+  for (const [x, z, dir, jp, en] of [
+    [34, -26, -1, '↑ 北東口　アクタ西宮', 'ACTA Nishinomiya'],
+    [-19, 28, 1, '↑ 芸術文化センター', 'Hyogo Performing Arts Center'],
+    [36, 22, -1, '↑ 西宮ガーデンズ', 'Nishinomiya Gardens'],
+    [30, 56, -1, '↑ 東改札口・ガーデンズ', 'East Gate & Gardens'],
+  ] as const) {
+    part(navy, x, 3.54, z, 0.17, 1.08, 4.6)
+    board(jp, en, x + 0.1 * dir, 3.54, z, 4.55, 1.02, (dir * PI) / 2)
+    board('↑ 西宮北口駅', 'Nishinomiya-kitaguchi', x - 0.1 * dir, 3.54, z, 4.55, 1.02, (-dir * PI) / 2)
+    for (const s of [-1, 1]) part(steel, x, 4.43, z + 1.75 * s, 0.075, 0.93, 0.075)
+  }
+  strip(24, -27, 48, true)
+  strip(-5, -27, 10, true)
+  strip(-9.65, -29, 6.3)
+  strip(-2.96, 26.98, 4.7, true)
+  strip(-24, 29.99, 37, true)
+  strip(37, 22, 23, true)
+  strip(27.2, 40, 35)
+  strip(20, 56, 14, true)
+  // Platform information panels. Times are intentionally omitted.
+  for (const [x, z, angle, jp, en] of [
+    [-5.35, 8.55, 0, '← 1・2　神戸三宮', 'Kobe-sannomiya'],
+    [5.35, 8.55, 0, '3・4　大阪梅田 →', 'Osaka-umeda'],
+    [0, -11.65, 0, '↑ 6・7　宝塚', 'Takarazuka'],
+    [0, -11.65, PI, '南改札口　5 →', 'South Gate    Imazu'],
+    [12, 21.7, 0, '5　今津方面', 'Imazu'],
+    [28, 24.4, PI, '↑ 南東改札口', 'Southeast Gate'],
+  ] as const) {
+    const w = 3.42
+    part(0x16223a, x, 3.57, z, w, 0.76, 0.13)
+    board(jp, en, x, 3.57, z + 0.08 * cos(angle), w - 0.07, 0.71, angle, '#1a3653')
+    for (let j of [-1, 1]) part(steel, x + j * 1.38, 4.37, z, 0.045, 0.9, 0.045)
+  }
+  // Locker banks and ticket windows on the public side of the gates.
+  for (const b of amenities) {
+    const face = b.z < 0 ? 1 : -1
+    const count = Math.floor(b.w / 0.54)
+    part(0x435366, b.x, 1.18, b.z, b.w, 2.36, b.d)
+    for (let j = 0; j < count; j++) {
+      const x = b.x + (j - (count - 1) * 0.5) * 0.54,
+        z = b.z + face * (b.d * 0.5 + 0.03)
+      if (b.z < 0) {
+        for (let row = 0; row < 3; row++) {
+          const y = 0.44 + row * 0.719
+          part(row === 2 ? 0x7eacba : 0xe9deca, x, y, z, 0.513, 0.683, 0.05)
+          part(coal, x + 0.176, y, z + face * 0.043, 0.068, 0.215, 0.04)
+          part(0x84ffcc, x + 0.176, y + 0.06, z + face * 0.067, 0.048, 0.025, 0.012, bright)
+        }
+      } else {
+        part(0xc5d2d8, x, 1.12, z, 0.52, 1.94, 0.14)
+        part(navy, x, 1.43, z - 0.08, 0.44, 0.55, 0.026)
+        part(0x8be5dd, x, 1.44, z - 0.11, 0.36, 0.31, 0.025, bright)
+        part(0x394652, x, 0.92, z - 0.09, 0.315, 0.054, 0.036)
+      }
+    }
+    board(
+      face > 0 ? 'コインロッカー' : 'きっぷうりば',
+      face > 0 ? 'Coin Lockers' : 'Tickets',
+      b.x,
+      2.71,
+      b.z + face * 0.45,
+      b.w,
+      0.69,
+      face > 0 ? 0 : PI,
+    )
+  }
+  const foliage = new T.IcosahedronGeometry(0.5, 0)
   // Wood benches and evergreen beds frame the central clock.
   for (const b of planters) {
     part(wood, b.x, 0.47, b.z, b.w, 0.94, b.d)
@@ -796,19 +948,60 @@ export function buildStation(scene: T.Scene, sim: Station) {
         r = Math.sqrt(i / 56)
       const x = b.x + cos(a) * r * b.w * 0.5,
         z = b.z + sin(a) * r * b.d * 0.5
+      const y = 1.13 + 0.09 * sin(a * 8)
       part(
-        [0x276049, 0x528049, 0x82a447][i % 3],
+        [0x246353, 0x3e8754, 0x90b855][i % 3],
         x,
-        1.03,
+        y - 0.07,
         z,
+        0.47,
+        0.39 + 0.13 * cos(a),
         0.46,
-        0.3 + abs(cos(a)) * 0.4,
-        0.44,
-        ball,
+        foliage,
         0,
         a,
       )
-      if (i % 3 === 0) part(i % 2 ? 0xf99bba : 0xffdfa6, x, 1.32, z, 0.16, 0.16, 0.16, ball)
+      for (let j = 0; j < 3; j++) {
+        const o = a + 2.1 * j
+        part(
+          [0x85b741, 0x377463, 0x619f55][(i + j) % 3],
+          x + 0.13 * cos(o),
+          y + 0.145,
+          z + 0.13 * sin(o),
+          0.125,
+          0.287,
+          0.072,
+          foliage,
+          o,
+          0.77,
+        )
+      }
+      if (i % 3 === 0) {
+        for (let j = 0; j < 5; j++) {
+          const o = j * PI * 0.4
+          part(
+            i % 2 ? 0xff7997 : 0xffebc9,
+            x + 0.067 * cos(o),
+            y + 0.25,
+            z + 0.067 * sin(o),
+            0.118,
+            0.086,
+            0.109,
+            foliage,
+            o,
+          )
+        }
+        part(0xffc03a, x, y + 0.297, z, 0.079, 0.056, 0.079, foliage)
+      }
+    }
+    for (const s of [-1, 1]) {
+      const width = b.w * 0.49
+      part(0xbb7b45, b.x, 0.775, b.z + s * (b.d / 2 + 0.013), b.w, 0.019, 0.02)
+      for (let j = -1; j <= 1; j++) {
+        const x = b.x + j * width * 0.59
+        part(0xc88654, x, 0.43, b.z + s * (b.d / 2 + 0.021), 0.108, 0.108, 0.015, box, 0, PI / 4)
+        part(0xf6cc87, x, 0.43, b.z + s * (b.d / 2 + 0.036), 0.046, 0.046, 0.015, box, 0, PI / 4)
+      }
     }
   }
   for (const p of seats) {
@@ -818,6 +1011,24 @@ export function buildStation(scene: T.Scene, sim: Station) {
     part(wood, p.x, 1.4, z, 0.08, 2.8, 0.08, drum)
     part(0xfffae6, p.x, 2.86, z, 3.5, 0.63, 3.5, taper)
     part(0xdbc3a1, p.x, 2.54, z, 3.5, 0.075, 3.5, drum)
+    for (let j = 0; j < 12; j++) {
+      const a = (j * PI) / 6
+      part(0xbe9361, p.x + sin(a) * 1.69, 2.5, z + cos(a) * 1.69, 0.86, 0.036, 0.047, box, a)
+      part(0xceaa75, p.x + sin(a) * 0.94, 2.87, z + cos(a) * 0.94, 0.026, 0.026, 1.73, box, a, 0, 0.413)
+      part(
+        0x794735,
+        p.x + sin(a) * 0.465,
+        2.27,
+        z + cos(a) * 0.465,
+        0.023,
+        0.024,
+        1.07,
+        box,
+        a,
+        0,
+        -0.41,
+      )
+    }
     part(gold, p.x, 3.23, z, 0.12, 0.17, 0.12, ball)
     shadow(p.x, p.z, 3, 1.8)
   }
@@ -862,6 +1073,12 @@ export function buildStation(scene: T.Scene, sim: Station) {
       c.rotate(PI / 30)
     }
     c.fillStyle = '#326058'
+    c.font = 'bold 44px Georgia,serif'
+    c.textAlign = 'center'
+    for (let j = 1; j <= 12; j++) {
+      const a = (j * PI) / 6
+      c.fillText(String(j), 154 * sin(a), -154 * cos(a) + 14)
+    }
     c.font = 'bold 22px serif'
     c.textAlign = 'center'
     c.fillText('CARILLON', 0, 87)
@@ -901,22 +1118,31 @@ export function buildStation(scene: T.Scene, sim: Station) {
     }
   part(teal, 0, 6.22, 0, 2, 0.6, 2, taper)
   part(gold, 0, 6.62, 0, 0.21, 0.27, 0.21, ball)
+  const emissive = new T.MeshBasicMaterial()
   function finishBatches() {
+    // Cull distant sections of the same layer without splitting the small
+    // meshes or issuing a draw for every individual architectural part.
     for (const [geom, list] of batches) {
-      const m = new T.InstancedMesh(
-        geom,
-        geom === bright ? new T.MeshBasicMaterial() : new T.MeshLambertMaterial({ flatShading: true }),
-        list.length,
-      )
-      list.forEach(({ mat, col }, i) => {
-        m.setMatrixAt(i, mat)
-        m.setColorAt(i, col)
-      })
-      layer.add(m)
+      const sections = new Map<number, typeof list>()
+      for (const piece of list) {
+        const e = piece.mat.elements
+        const key =
+          list.length < 950 ? 0 : Math.floor((e[12] + 10) / 20) * 100 + Math.floor((e[14] + 10) / 20)
+        if (!sections.has(key)) sections.set(key, [])
+        sections.get(key)!.push(piece)
+      }
+      for (const region of sections.values()) {
+        const m = new T.InstancedMesh(geom, geom === bright ? emissive : paint, region.length)
+        region.forEach(({ mat, col }, i) => {
+          m.setMatrixAt(i, mat)
+          m.setColorAt(i, col)
+        })
+        layer.add(m)
+      }
     }
     batches.clear()
   }
-  function train(x: number, z: number, across: boolean, coaches: number) {
+  function train(x: number, z: number, across: boolean, coaches: number, destinationName?: string) {
     const place = (
       c: number,
       side: number,
@@ -940,7 +1166,26 @@ export function buildStation(scene: T.Scene, sim: Station) {
     for (let i = 0; i < coaches; i++) {
       const along = i * 13.1
       place(0x302934, 0, 0.04, along, 2.9, 0.38, 12.9)
-      place(0x661b36, 0, 1.4, along, 3.13, 2.85, 12.93)
+      place(0x741732, 0, 1.4, along, 3.13, 2.85, 12.93)
+      place(0x412036, 0, 0.15, along, 3.16, 0.28, 12.95)
+      place(0xc39169, 0, 0.38, along, 3.16, 0.031, 12.93)
+      place(0x4e2337, 0, 2.74, along, 3.18, 0.097, 12.91)
+      for (const sign of [-1, 1]) {
+        const side = sign * 1.61
+        const dest = destinationName ?? (across ? (z === -86 ? '神戸三宮' : '大阪梅田') : '宝塚')
+        board(
+          '普通　' + dest,
+          'Local',
+          x + (across ? along : side),
+          2.58,
+          z + (across ? side : along),
+          1.52,
+          0.34,
+          across ? (sign > 0 ? 0 : PI) : (sign * PI) / 2,
+          '#1c2635',
+          '#ffe9ae',
+        )
+      }
       place(0xefe4c8, 0, 2.97, along, 3.15, 0.34, 12.91)
       place(0x948679, 0, 3.22, along, 2.55, 0.24, 9.86)
       for (let k = -5; k <= 5; k++)
@@ -955,7 +1200,10 @@ export function buildStation(scene: T.Scene, sim: Station) {
           } else {
             place(cream, sign * 1.57, 1.75, s, 0.03, 1.1, 1.028)
             place(0x344254, sign * 1.603, 1.75, s, 0.04, 1.04, 0.974)
-            place(0x9caea8, sign * 1.63, 1.92, s, 0.012, 0.59, 0.925)
+            place(0x96c7d6, sign * 1.627, 1.96, s, 0.012, 0.5, 0.928)
+            place(0x51667d, sign * 1.627, 1.46, s, 0.012, 0.36, 0.928)
+            place(0xffedbd, sign * 1.636, 2.132, s, 0.012, 0.037, 0.83, bright)
+            place(0xc2b5a2, sign * 1.641, 1.71, s, 0.014, 0.038, 0.955)
           }
         }
       if (i === 0) {
@@ -967,7 +1215,14 @@ export function buildStation(scene: T.Scene, sim: Station) {
       }
     }
   }
-  train(21.1, 33.1, false, 2)
+  // Open-ended viaduct, west of the platform. No pedestrian bridge crosses the track.
+  part(0x777378, viaduct.x, -0.58, 49, viaduct.w, 0.62, 46)
+  for (const sign of [-1, 1]) {
+    part(steel, viaduct.x + sign * 0.76, -0.13, 49, 0.12, 0.17, 46)
+    part(0x99999a, viaduct.x + sign * 2.27, -0.1, 49, 0.16, 0.7, 46)
+  }
+  for (let z = 26.4; z < 72; z += 0.94) part(wood, viaduct.x, -0.24, z, 2.65, 0.1, 0.19)
+  train(viaduct.x, 33.1, false, 2, '今津')
   finishBatches()
   const upper = layer
   layer = new T.Group()
@@ -1009,31 +1264,41 @@ export function buildStation(scene: T.Scene, sim: Station) {
   })
   grey.wrapS = grey.wrapT = T.RepeatWrapping
   for (const [i, b] of decks.entries()) {
-    const z = i === 3 ? b.z - 0.75 : b.z
-    const depth = i === 3 ? b.d - 1.5 : b.d
+    // The bay platforms overlap the cross passage for collision only.
+    const trim = i === 3 || i === 8 || i === 9 || i === 10 ? 1.5 : i === 5 ? 2 : 0
+    const z = b.z - trim / 2
+    const depth = b.d - trim
     const surface = grey.clone()
     surface.repeat.set(b.w / 3, depth / 3)
     image(surface, b.x, 0, z, b.w, depth, 0, true)
     part(steel, b.x, -0.53, z, b.w, 1.05, depth)
+    if (i >= 6) continue
     // Split the roof slab and the lighting grid around each opening.
     const holes = flights
       .filter((l) => Math.abs(l.base.z - z) < depth / 2 && Math.abs(l.top.x - b.x) < b.w / 2)
       .sort((a, b) => a.top.x - b.top.x)
-    let left = b.x - b.w / 2 - 0.5
     function slab(x: number, right: number, lo = z - depth / 2 - 0.1, hi = z + depth / 2 + 0.1) {
       if (right > x && hi > lo)
         part(0x93897d, (x + right) / 2, 4.85, (lo + hi) / 2, right - x, 0.25, hi - lo)
     }
-    for (const l of holes) {
-      const a = l.top.x - l.top.w / 2,
-        c = a + l.top.w,
-        y = l.base.z
-      slab(left, a)
-      slab(a, c, undefined, y - l.top.d / 2)
-      slab(a, c, y + l.top.d / 2)
-      left = c
+    // Adjacent stairs on opposite sides of the arrivals wall can overlap in X.
+    const cuts = [
+      b.x - b.w / 2 - 0.5,
+      b.x + b.w / 2 + 0.5,
+      ...holes.flatMap(({ top }) => [top.x - top.w / 2, top.x + top.w / 2]),
+    ].sort((a, b) => a - b)
+    for (let j = 1; j < cuts.length; j++) {
+      const a = cuts[j - 1],
+        c = cuts[j]
+      let lo = z - depth / 2 - 0.1
+      for (const { base, top } of holes
+        .filter(({ top }) => abs((a + c) / 2 - top.x) < top.w / 2)
+        .sort((a, b) => a.base.z - b.base.z)) {
+        slab(a, c, lo, base.z - top.d / 2)
+        lo = base.z + top.d / 2
+      }
+      slab(a, c, lo)
     }
-    slab(left, b.x + b.w / 2 + 0.5)
     const across = i !== 3
     const length = across ? b.w : depth
     const width = across ? depth : b.w
@@ -1072,7 +1337,7 @@ export function buildStation(scene: T.Scene, sim: Station) {
     }
     for (const side of [-1, 1]) {
       if (i === 2 || i === 5 || (i === 4 && side === 1)) continue
-      const offset = side * (width / 2 - 1.15)
+      const offset = side * (width / 2 - (i < 2 ? 0.78 : 1.15))
       if (i === 4) {
         for (const [lo, hi] of [
           [-40, -37.2],
@@ -1091,23 +1356,58 @@ export function buildStation(scene: T.Scene, sim: Station) {
       }
     }
   }
-  for (const z of [-110, -98, -86]) {
-    part(0x4d4748, 0, -0.88, z, 85, 0.12, 3.94)
+  for (const z of [-109.82, -99.48, -96.02, -86]) {
+    part(0x4d4748, 0, -0.88, z, 90, 0.12, 3.45)
     for (const s of [-1, 1]) part(steel, 0, -0.74, z + s * 0.78, 84, 0.22, 0.128)
     for (let x = -40; x <= 40; x += 1) part(wood, x, -0.85, z, 0.21, 0.13, 2.45)
-    part(0x928478, 0, 4.98, z === -110 ? -109.8 : z, 84, 0.28, z === -110 ? 3.55 : 4.1)
+    part(0x928478, 0, 4.98, z, 84, 0.28, z === -86 ? 4.1 : 3.53)
   }
   for (const s of [-1, 1]) {
     const x = 5 + s * 11.6
-    part(0x5a524a, x, -0.88, -136, 4, 0.15, 34)
-    for (const k of [-1, 1]) part(steel, x + 0.76 * k, -0.75, -136, 0.13, 0.19, 33.6)
-    part(0x847466, x + 3 * s, 0.21, -135, 2, 0.66, 33)
+    part(0x5a524a, x, -0.88, -138, 4, 0.15, 28)
+    for (const k of [-1, 1]) part(steel, x + 0.76 * k, -0.75, -138, 0.13, 0.19, 28)
+
     part(0x94928a, x + 3 * s, 4.5, -135, 6, 0.23, 33)
-    for (let k = -149; k < -120; k += 4) part(steel, x + 3 * s, 2.15, k, 0.17, 4.5, 0.19)
   }
   train(-25, -86, true, 4)
-  train(-15, -110, true, 4)
-  train(-6.6, -144, false, 2)
+  train(-15, -109.82, true, 4)
+  finishBatches()
+  // Two independent services approach, dwell and depart on the inner tracks.
+  // Their geometry stays out of navigation and off screen between services.
+  const services = [-96.02, -99.48].map((z, i) => {
+    layer = new T.Group()
+    ground.add(layer)
+    train(-19.65, 0, true, 4, i === 0 ? '神戸三宮' : '大阪梅田')
+    layer.position.z = z
+    if (i === 1) layer.rotation.y = PI
+    finishBatches()
+    return layer
+  })
+  layer = ground
+  train(-6.6, -144.1, false, 2)
+  train(16.6, -144.1, false, 2)
+  // Track 4 has its own alighting platform. The emergency door stays closed.
+  const wall = arrivalWall
+  part(tile, wall.x, 2.38, wall.z, wall.w, 4.76, wall.d)
+  for (const side of [-1, 1]) {
+    const z = wall.z + side * 0.12
+    part(0x7a354a, wall.x, 1, z, wall.w, 0.17, 0.05)
+    part(0x74818c, 3, 1.18, z + side * 0.04, 1.42, 2.36, 0.09)
+    part(0x303746, 3, 1.24, z + side * 0.1, 1.3, 0.11, 0.1)
+    board(
+      '非常口',
+      'Emergency exit',
+      3,
+      2.69,
+      z + side * 0.04,
+      1.63,
+      0.55,
+      side === 1 ? 0 : PI,
+      '#257763',
+    )
+  }
+  strip(5, -112.12, 69.5, true)
+  part(0xd5cfc9, 5, 4.89, -122.26, 35, 0.25, 3.5)
   // Boundary railings enclose the arrival platform, and separate the
   // northbound bay from the Kobe Line tracks to its south.
   for (const [x, z, width] of [
@@ -1123,6 +1423,7 @@ export function buildStation(scene: T.Scene, sim: Station) {
   part(tile, 36, 2.4, -83.95, 18, 4.8, 0.14)
   part(navy, 36, 1.28, -83.84, 18, 0.15, 0.12)
   for (let i = 0; i < 7; i++) {
+    if (i >= 1 && i <= 5) continue
     const x = 28.5 + 2.5 * i
     part(steel, x, 2.25, -73, 0.12, 4.5, 0.12)
     part(0x7d999d, x, 0.51, -73, 2.45, 1.02, 0.13)
@@ -1150,6 +1451,110 @@ export function buildStation(scene: T.Scene, sim: Station) {
   strip(39, -78, 8.25)
   strip(38.45, -81.95, 1.1, true)
   strip(36, -73.9, 6, true)
+  // Grade crossing on the public route. The gates stay open during free exploration.
+  const alongStreet = (x: number, z: number, w: number, d: number, col: number) =>
+    part(col, x, col === 0x575c6d ? 0.01 : 0.026, z, w, 0.02, d)
+  alongStreet(11.75, -68, 6.7, 14, 0x575c6d)
+  for (let s of [-1, 1]) {
+    alongStreet(11.75 + s * 0.77, -68, 0.14, 14, 0xbfc6ce)
+    alongStreet(11.75, -68 + s * 1.89, 8, 0.1, 0xffd367)
+    for (let j = 0; j < 5; j++) alongStreet(10.68 + j * 0.48, -68 + s * 1.72, 0.26, 0.24, 0xf6f0d9)
+  }
+  for (const b of crossingFences) {
+    part(steel, b.x, 0.64, b.z, 0.1, 1.28, b.d)
+    part(coal, b.x, 1.34, b.z, 0.13, 0.085, b.d)
+    const z = b.z + Math.sign(-68 - b.z) * 2.04
+    for (let i = 0; i < 13; i++) part(i % 2 ? coal : gold, b.x, (i + 0.5) * 0.25, z, 0.143, 0.25, 0.143)
+    for (let s of [-1, 1]) {
+      part(0xffc84a, b.x, 3.21, z, 0.15, 0.135, 1.24, box, 0, 0, s * 0.68)
+      part(0x24283a, b.x, 2.42, z + s * 0.23, 0.26, 0.42, 0.42, ball)
+      part(0xb5343d, b.x + Math.sign(b.x - 11.75) * 0.115, 2.42, z + s * 0.23, 0.08, 0.26, 0.26, ball)
+    }
+  }
+  for (const x of [5.98, 17.4]) {
+    const dir = x < 10 ? -1 : 1
+    board(
+      dir === 1 ? '南西口　バス・タクシー →' : '← 南東口　ガーデンズ',
+      dir === 1 ? 'Southwest Exit' : 'Southeast Exit',
+      x,
+      3.16,
+      -68,
+      4.26,
+      0.93,
+      (dir * PI) / 2,
+    )
+    for (const k of [-1, 1]) part(steel, x, 1.9, -68 + k * 2.02, 0.08, 3.8, 0.08)
+  }
+  strip(-8.2, -68, 27, true)
+  strip(28.3, -68, 21.5, true)
+  strip(39, -71.2, 6.4)
+  strip(-26, -127.2, 16, true)
+  // Side platforms for alighting on the Imazu North Line.
+  for (const side of [-1, 1]) {
+    const x = 5 + side * 15.6
+    strip(x - side * 0.96, -138, 28)
+    part(steel, x + side * 1.85, 0.59, -138, 0.16, 1.18, 28)
+    part(coal, x + side * 1.85, 1.21, -138, 0.22, 0.1, 28)
+    for (let z = -149; z < -124; z += 5) part(steel, x + side * 1.51, 2.25, z, 0.14, 4.5, 0.14)
+    board((side > 0 ? '6' : '7') + '　降車専用', 'Arrivals only', x, 3.23, -126, 3.16, 0.75)
+  }
+  for (const x of [-4.3, 24]) {
+    board('4　降車専用', 'Arrivals only', x, 2.98, -111.7, 3.5, 0.74, PI)
+    part(steel, x, 4, -111.7, 0.086, 1.4, 0.08)
+  }
+  // Small forecourts outside the paid area, with the station-side bus and taxi stands.
+  function bus(x: number, z: number, taxi = false) {
+    const len = taxi ? 4.35 : 10.6,
+      h = taxi ? 1.16 : 2.7
+    part(taxi ? 0x235a64 : 0xfff2d6, x, h * 0.5 + 0.36, z, len, h, 2.39)
+    part(taxi ? 0x234054 : 0x287c8f, x, 0.88, z, len + 0.04, 0.27, 2.45)
+    part(0x354b65, x, h * 0.76 + 0.24, z, len + 0.05, h * 0.44, 2.45)
+    for (let n = -len * 0.44; n < len * 0.49; n += taxi ? 1.38 : 1.12) {
+      part(0xdfecde, x + n, h * 0.77 + 0.23, z, 0.085, h * 0.46, 2.49)
+    }
+    for (const s of [-1, 1])
+      for (const d of [-1, 1]) {
+        part(0x262a3f, x + s * len * 0.32, 0.46, z + 1.15 * d, 0.87, 0.87, 0.36, drum, 0, 0, PI * 0.5)
+        part(steel, x + s * len * 0.32, 0.46, z + 1.346 * d, 0.43, 0.43, 0.046, drum, 0, 0, PI * 0.5)
+      }
+    if (taxi) part(0xffd053, x, 1.64, z, 0.54, 0.29, 0.35, bright)
+    else board('阪急バス　西宮北口', 'Hankyu Bus', x + 1.5, 1.26, z - 1.26, 2.69, 0.51, PI, '#13616b')
+  }
+  for (const { x, z, w, d } of bridgePiers) {
+    part(steel, x, 2.26, z, 0.6, 4.52, 0.6)
+    part(0x627883, x, 0.47, z, w, 0.94, d)
+  }
+  part(0x566071, 7, -0.09, -54.45, 82, 0.16, 13)
+  part(0x566071, -25, -0.09, -141, 28, 0.16, 9)
+  for (const x of [-26, -12]) {
+    bus(x, -58.3)
+    part(0x335972, x, 3.62, -61.68, 11, 0.28, 2.27)
+    for (let s of [-1, 1]) part(steel, x + 4.52 * s, 1.8, -61.38, 0.16, 3.6, 0.16)
+    board('バスのりば　' + (x === -26 ? '1' : '2'), 'BUS', x, 3.1, -62.3, 3.32, 0.76, PI)
+  }
+  for (const x of [23, 31, 39]) bus(x, -58, true)
+  for (const x of [-33, -26, -19]) bus(x, -139, true)
+  const leaf = foliage
+  for (const p of plazaTrees) {
+    part(0xa0a09b, p.x, 0.29, p.z, 1.88, 0.58, 1.88)
+    part(wood, p.x, 1.6, p.z, 0.34, 2.65, 0.34, drum)
+    for (let k = 0; k < 43; k++) {
+      const r = 1.78 * Math.sqrt(k / 43),
+        a = k * 2.4
+      part(
+        [0x449b80, 0x8ac672, 0x589f67, 0xb9de79][k % 4],
+        p.x + sin(a) * r,
+        3.83 - r * 0.62 + sin(k) * 0.36,
+        p.z + cos(a) * r,
+        1.61,
+        1.31,
+        1.43,
+        leaf,
+        a,
+      )
+    }
+    shadow(p.x, p.z, 6.5, 5.4)
+  }
   for (const b of lowerShops) storefront(b)
   for (const b of lowerBenches) {
     for (let j = -1; j <= 1; j++) {
@@ -1162,6 +1567,23 @@ export function buildStation(scene: T.Scene, sim: Station) {
     shadow(b.x, b.z, b.w + 1, 2.3)
   }
   for (const p of lowerColumns) {
+    shadow(p.x, p.z, 2.15, 2.15)
+    if (p.z === -92 || p.z === -104) {
+      for (const s of [-1, 1]) {
+        const n = p.z === -92 ? (s > 0 ? '1' : '2') : s > 0 ? '3' : '4'
+        board(
+          n + '  西宮北口',
+          'HK 08',
+          p.x,
+          1.88,
+          p.z + s * 0.309,
+          0.565,
+          0.196,
+          s > 0 ? 0 : PI,
+          '#6a1938',
+        )
+      }
+    }
     part(0xbebcad, p.x, 2.22, p.z, 0.59, 4.48, 0.59)
     part(0x535753, p.x, 0.27, p.z, 0.66, 0.54, 0.66)
     part(navy, p.x, 2.68, p.z, 0.63, 0.45, 0.63)
@@ -1169,7 +1591,13 @@ export function buildStation(scene: T.Scene, sim: Station) {
   }
   for (const l of links)
     if (l.lift) {
-      elevator(l.base, -l.dir, '2F　中央コンコース', 'Concourse & Gates')
+      elevator(
+        l.base,
+        -l.dir,
+        typeof l.line === 'string' ? '2F　連絡デッキ' : '2F　中央コンコース',
+        'Concourse & Gates',
+      )
+      if (typeof l.line === 'string') continue
       const rear = l.lip + l.dir * 0.05
       part(navy, rear, 1.11, l.base.z, 0.06, 0.25, l.base.d)
       const numbers = l.line === 12 ? '← 1　　　　2 →' : l.line === 34 ? '← 3　　　　4 →' : '← 6・7'
@@ -1229,17 +1657,12 @@ export function buildStation(scene: T.Scene, sim: Station) {
         'Takarazuka',
         x,
         3.33,
-        -122 + s * 0.06,
+        -126 + s * 0.06,
         3.8,
         0.88,
         s === 1 ? 0 : PI,
       )
-    for (const side of [-1, 1]) part(coal, x + side * 1.55, 4.17, -122, 0.035, 1.09, 0.035)
-  }
-  for (let k = 0; k < 25; k++) {
-    const h = 5 + 7 * abs(cos(k))
-    part(0xd0bcaa, k * 4 - 48, h / 2 - 4, -62, 4, h, 4)
-    part(0xb0c3d0, 50, h / 2 - 3, -154 + k * 1.55, 4, h, 4)
+    for (const side of [-1, 1]) part(coal, x + side * 1.55, 4.17, -126, 0.035, 1.09, 0.035)
   }
   finishBatches()
   const shadowMat = new T.MeshBasicMaterial({ map: shade, transparent: true, depthWrite: false })
@@ -1258,10 +1681,24 @@ export function buildStation(scene: T.Scene, sim: Station) {
           (((sim.time * escalatorSpeed) % beltPitch) - beltPitch / 2) * (l.kind === 'up' ? -1 : 1)
         mesh.position.set(-s * l.dir, (-s * floorHeight) / run, 0)
       }
+      for (let j = 0; j < services.length; j++) {
+        const t = (sim.time + 11 + j * 19) % 46
+        const offset = t < 12 ? 84 * ((12 - t) / 12) ** 2 : t < 28 ? 0 : -84 * ((t - 28) / 12) ** 2
+        services[j].position.x = (j === 0 ? 1 : -1) * offset
+        services[j].visible = abs(offset) < 71
+      }
+      const wp = worldPoint(p)
+      updateSky(sim.time, wp.x, wp.z)
       ground.visible =
-        lower(p) || !!p.stair || flights.some((l) => abs(p.x - l.lip) < 7 && abs(p.z - l.top.z) < 4.4)
+        abs(p.x) > 23 ||
+        abs(p.z) > 21 ||
+        lower(p) ||
+        !!p.stair ||
+        flights.some((l) => abs(p.x - l.lip) < 7 && abs(p.z - l.top.z) < 4.4)
       upper.visible =
         !lower(sim.player) ||
+        wp.z > 20 ||
+        wp.z < -28 ||
         flights.some((l) => abs(sim.player.x - l.foot) < 4.5 && abs(sim.player.z - l.base.z) < 2.4)
       if (!upper.visible) return
       setClock()

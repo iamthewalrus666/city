@@ -20,7 +20,10 @@ try {
       errors.push(e.message)
     })
     page.on('console', (m) => {
-      if (m.type() === 'error') console.error(m.text().slice(0, 250))
+      if (m.type() === 'error') {
+        errors.push(m.text().slice(0, 250))
+        console.error(m.text().slice(0, 250))
+      }
     })
     await page.addInitScript(() => {
       window.requestAnimationFrame = (f) => (window.nextFrame = f)
@@ -113,6 +116,18 @@ try {
     await tap('restart')
     await run(1)
     assert(!(await page.isVisible('#report')))
+    await keys('d', 5)
+    await keys('w', 3)
+    if (mobile) await tap('kick')
+    else await page.keyboard.press('k')
+    await run(1)
+    assert.ok(!(await page.isVisible('#report')))
+    await run(1)
+    await shot('kick')
+    assert.match(await page.innerText('#report'), /駅員が接近中/)
+    await tap('freeze')
+    await tap('restart')
+    await run(1)
     if (!mobile) {
       await keys('a', 8)
       await keys('s', 23)
@@ -186,7 +201,7 @@ try {
         await page.waitForTimeout(150)
         await run(1)
         await shot('view' + width)
-        for (const id of ['pad', 'punch', 'turn', 'plan', 'freeze']) {
+        for (const id of ['pad', 'punch', 'kick', 'turn', 'plan', 'freeze']) {
           const b = await page.locator('#' + id).boundingBox()
           assert(b && b.x >= 0 && b.y >= 0 && b.x + b.width <= width && b.y + b.height <= height, id)
           assert.equal(
@@ -208,8 +223,8 @@ try {
     assert.deepEqual(errors, [])
     console.log(
       mobile
-        ? 'Touch stair round trip, punch, phone and tablet layouts passed'
-        : 'Desktop stairs, punch and south gate round trips passed',
+        ? 'Touch stair round trip, punch, kick, phone and tablet layouts passed'
+        : 'Desktop stairs, punch, kick and south gate round trips passed',
     )
     await page.close()
   }

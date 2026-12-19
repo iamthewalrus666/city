@@ -53,7 +53,8 @@
 #classic,
 #freeze,
 #turn,
-#punch {
+#punch,
+#kick {
   color: #fffdf6;
   border: 1px solid #fff8;
   background: #11213aac;
@@ -288,11 +289,13 @@
   touch-action: none;
 }
 #punch,
+#kick,
 #pad,
 #turn,
 .mobile #controlsPC {
   display: none;
 }
+.mobile #kick,
 .mobile #punch,
 .mobile #pad,
 .mobile #turn {
@@ -302,7 +305,8 @@
 #pad {
   border-radius: 50%;
 }
-#punch {
+#punch,
+#kick {
   width: clamp(78px, 17vmin, 104px);
   height: auto;
   aspect-ratio: 1;
@@ -311,6 +315,43 @@
   font: bold 16px serif;
   border: 2px solid #ffdb98;
   box-shadow: inset 0 0 0 4px #ffffff1c;
+}
+#kick {
+  width: clamp(65px, 15vmin, 91px);
+  right: calc(var(--r) + clamp(86px, 19vmin, 114px));
+  bottom: calc(var(--b) + 34px);
+  background: radial-gradient(ellipse at bottom, #275368e6, #162641cf);
+  border-color: #cdeefe;
+}
+#concourse .combat {
+  align-content: center;
+  gap: 1px;
+  padding: 0;
+  font: 600 clamp(10px, 2.5vmin, 14px) system-ui;
+  box-shadow:
+    0 2px 14px #08213351,
+    inset 0 0 0 3px #fff2;
+}
+.combat svg {
+  width: clamp(25px, 6.4vmin, 39px);
+  fill: #fffbec36;
+  stroke: #fff8ed;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#kick.recovering {
+  opacity: 0.6;
+  transform: scale(0.92);
+}
+@media (max-width: 370px) {
+  #kick {
+    right: var(--r);
+    bottom: calc(var(--b) + 100px);
+  }
+  #concourse #turn {
+    bottom: calc(var(--b) + 172px);
+  }
 }
 #turn {
   bottom: calc(var(--b) + clamp(96px, 20vmin, 120px));
