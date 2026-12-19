@@ -76,7 +76,7 @@ try {
         y = r.y + r.height / 2
       await page.evaluate(() => {
         window.dragCount = 0
-        document.querySelector('#pad').addEventListener('pointermove', () => window.dragCount++)
+        document.querySelector('#pad').addEventListener('touchmove', () => window.dragCount++)
       })
       const moved = async (i) =>
         page.waitForFunction((i) => window.dragCount >= i, i, { polling: 15, timeout: 3000 })
@@ -103,6 +103,23 @@ try {
       assert.match(await page.innerText('#place'), /改札外.*南改札口/)
       await shot('gate')
       await keys('w', 6)
+      assert.match(await page.innerText('#place'), /改札内/)
+      await tap('freeze')
+      await tap('restart')
+      await run(1)
+      await keys('w', 4)
+      await keys('a', 13)
+      assert.match(await page.innerText('#level'), /神戸三宮/)
+      await shot('stairs')
+      await page.keyboard.press('f')
+      await run(2)
+      assert.match(await page.innerText('#place'), /1F.*神戸三宮/)
+      await shot('platform')
+      await tap('plan')
+      await shot('groundmap')
+      await tap('plan')
+      await tap('level')
+      await run(1)
       assert.match(await page.innerText('#place'), /改札内/)
     } else {
       for (const [width, height] of [

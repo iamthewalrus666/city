@@ -1,52 +1,107 @@
+type Contact = { clientX: number; clientY: number }
 export function bindPad(stick: HTMLElement) {
   const knob = stick.querySelector('i')!
-  let stickId = -1,
-    originX = 0,
+  let pointer: number | null = null,
+    touch: number | null = null
+  let originX = 0,
     originY = 0,
-    stickRadius = 0,
+    radius = 0,
     axisX = 0,
     axisY = 0
-  function clearStick() {
-    stickId = -1
+  stick.classList.add('thumbpad')
+  for (let i = 0; i < 8; i++) {
+    const mark = document.createElement('span')
+    mark.style.transform = 'rotate(' + i * 45 + 'deg)'
+    stick.append(mark)
+  }
+  function clear() {
+    pointer = touch = null
     axisX = axisY = 0
-    knob.style.transform = ''
+    knob.style.left = knob.style.top = ''
+    stick.classList.remove('held')
   }
-  function moveStick(e: PointerEvent) {
-    if (e.pointerId !== stickId) return
-    const x = e.clientX - originX,
-      y = e.clientY - originY
-    const distance = Math.hypot(x, y)
-    // A single radial dead zone keeps the angle intact, even with a small drag.
-    const dead = stickRadius * 0.09
-    const strength = Math.min(1, Math.max(0, (distance - dead) / (stickRadius - dead)))
-    const scale = distance > 0 ? strength / distance : 0
-    axisX = x * scale
-    axisY = -y * scale
-    knob.style.transform = `translate(${axisX * stickRadius}px, ${-axisY * stickRadius}px)`
+  function move(p: Contact) {
+    const dx = p.clientX - originX,
+      dy = p.clientY - originY
+    const length = Math.hypot(dx, dy)
+    const dead = 2
+    // Use identical vectors for the knob and locomotion. Full travel takes a short thumb stroke.
+    const strength = Math.min(1, Math.max(0, (length - dead) / (radius * 0.78 - dead)))
+    const factor = length > 0 ? strength / length : 0
+    axisX = dx * factor
+    axisY = -dy * factor
+    knob.style.left = stick.clientWidth / 2 + axisX * radius + 'px'
+    knob.style.top = stick.clientHeight / 2 - axisY * radius + 'px'
   }
-  stick.onpointerdown = (e) => {
-    if (stickId !== -1) return
+  function start(p: Contact) {
     const r = stick.getBoundingClientRect()
     const cx = r.left + r.width / 2,
       cy = r.top + r.height / 2
-    stickRadius = r.width * 0.29
-    // Thumb starts on the pad are neutral. Pressing the outer ring still moves immediately.
-    const onPad = Math.hypot(e.clientX - cx, e.clientY - cy) <= r.width * 0.25
-    originX = onPad ? e.clientX : cx
-    originY = onPad ? e.clientY : cy
-    stickId = e.pointerId
-    stick.setPointerCapture(stickId)
-    moveStick(e)
+    radius = (Math.min(stick.clientWidth, stick.clientHeight) - knob.offsetWidth) / 2
+    // Thumb on the disc: relative drag. On the arrow ring: absolute direction, even on a hold.
+    const ring = Math.hypot(p.clientX - cx, p.clientY - cy) >= r.width * 0.32
+    originX = ring ? cx : p.clientX
+    originY = ring ? cy : p.clientY
+    stick.classList.add('held')
+    move(p)
   }
-  stick.onpointermove = moveStick
-  stick.onlostpointercapture =
-    stick.onpointercancel =
-    stick.onpointerup =
+
+  // Track the original finger. Safari may lose pointer capture during a second touch.
+  // A touch sequence takes priority over the corresponding compatibility pointer events.
+  const opts = { capture: true, passive: false }
+  stick.addEventListener(
+    'touchstart',
+    (e) => {
+      if (e.cancelable) e.preventDefault()
+      if (touch !== null) return
+      const finger = e.changedTouches[0]
+      if (!finger) return
+      touch = finger.identifier
+      pointer = null
+      start(finger)
+    },
+    opts,
+  )
+  function updateTouch(e: TouchEvent) {
+    if (touch === null) return
+    for (const finger of Array.from(e.changedTouches)) {
+      if (finger.identifier !== touch) continue
+      if (e.cancelable) e.preventDefault()
+      if (e.type === 'touchmove') move(finger)
+      else clear()
+      break
+    }
+  }
+  for (const name of ['touchmove', 'touchend', 'touchcancel'] as const)
+    document.addEventListener(name, updateTouch, opts)
+
+  stick.addEventListener('pointerdown', (e) => {
+    if (touch !== null || pointer !== null || e.button !== 0) return
+    pointer = e.pointerId
+    start(e)
+  })
+  window.addEventListener(
+    'pointermove',
+    (e) => {
+      if (pointer === e.pointerId) move(e)
+    },
+    true,
+  )
+  for (const name of ['pointerup', 'pointercancel'] as const)
+    window.addEventListener(
+      name,
       (e) => {
-        if (stickId === e.pointerId) clearStick()
-      }
+        if (pointer === e.pointerId) clear()
+      },
+      true,
+    )
+  window.addEventListener('blur', clear)
+  window.addEventListener('pagehide', clear)
+  window.addEventListener('orientationchange', clear)
+  document.addEventListener('visibilitychange', clear)
+  stick.oncontextmenu = (e) => e.preventDefault()
   return {
-    clear: clearStick,
+    clear,
     get x() {
       return axisX
     },

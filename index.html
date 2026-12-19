@@ -7,7 +7,9 @@
   <script>
     // Branch-based GitHub Pages serves source files directly. Open the bundled game there.
     if (location.hostname.endsWith('.github.io') && /\/(?:index\.html)?$/.test(location.pathname)) {
-      location.replace('./AstraCity.html' + location.search + location.hash)
+      const game = new URL('./AstraCity.html' + location.search, location.href)
+      game.searchParams.set('v', '3.1.0')
+      location.replace(game.href + location.hash)
     }
   </script>
   <style>
@@ -368,7 +370,7 @@
           </svg>
         </button>
       </div>
-      <div class="edition">Ver. 3.0.0</div>
+      <div class="edition">Ver. 3.1.0</div>
       <button id="classic">旧版の港町へ　↗</button>
     </section>
     <section id="concourse" hidden>
@@ -389,6 +391,7 @@
       <div id="pad"><i></i></div>
       <button id="punch">パンチ</button>
       <button id="turn" aria-label="視点を戻す">◎</button>
+      <button id="level" hidden></button>
     </section>
     <dialog id="station-dialog">
       <h2 id="station-heading">操作方法</h2>

@@ -1,5 +1,20 @@
 import assert from 'node:assert/strict'
-import { Station, spawn, gates, along, pitch, clear, dist, pt, routeTo, fromGate } from './station.ts'
+import {
+  links,
+  zone,
+  nearLink,
+  lower,
+  Station,
+  spawn,
+  gates,
+  along,
+  pitch,
+  clear,
+  dist,
+  pt,
+  routeTo,
+  fromGate,
+} from './station.ts'
 
 function world(seed = 82) {
   const sim = new Station()
@@ -132,3 +147,41 @@ console.log('Passenger counts, activity boundaries and idle phone poses verified
   assert.ok(walker.walk === 0 && dist(sim.player, walker) > 0.7)
   console.log('Player stops at seated and leaning passengers, walkers give way')
 }
+
+for (const link of links) {
+  const sim = world()
+  assert.ok(clear(link.entry) && clear(link.exit), 'Landing blocked on ' + link.line)
+  go(sim, link.entry)
+  assert.equal(nearLink(sim.player), link)
+  assert.ok(sim.transfer())
+  assert.equal(zone(sim.player), link.line)
+  assert.equal(nearLink(sim.player), link)
+  assert.ok(sim.inside && sim.crossings === 0)
+  assert.ok(sim.transfer())
+  assert.equal(zone(sim.player), 0)
+  assert.ok(dist(sim.player, link.entry) < 0.01)
+  Object.assign(sim.player, pt(3, 4))
+  sim.strike()
+  until(sim, 'called')
+  Object.assign(sim.player, link.entry)
+  assert.ok(sim.transfer())
+  until(sim, 'pursuit')
+  for (let frame = 0; frame < 1200 && !lower(sim.officer); frame++) sim.step(dt, 0, 0)
+  assert.equal(zone(sim.officer), link.line)
+  until(sim, 'caught', 8)
+  until(sim, 'calm', 4)
+  assert.equal(zone(sim.player), 0)
+}
+for (const line of [12, 34, 67]) {
+  const sim = world()
+  const available = links.filter((l) => l.line === line)
+  Object.assign(sim.player, available[0].entry)
+  assert.ok(sim.transfer())
+  sim.camera = 0
+  const far = line === 67 ? pt(10, -148) : pt(35, available[0].base.z + 2)
+  go(sim, far)
+  go(sim, available.at(-1).exit)
+  assert.ok(sim.transfer())
+  assert.ok(!lower(sim.player))
+}
+console.log('Platform transfers, elevator exits and police transitions verified')

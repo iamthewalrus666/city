@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { type Person, type Station } from './station'
+import { type Person, type Station, lower } from './station'
 const { sin, cos, PI } = Math
 const cube = new T.BoxGeometry(),
   oval = new T.SphereGeometry(0.5, 14, 10),
@@ -304,6 +304,7 @@ export function crowd(scene: T.Scene, sim: Station, hero: 'boy' | 'girl', shadow
       shades[i].visible = false
       if (!n || (i === 0 && !showPlayer)) return
       const center = 'player' in n ? n.player : n
+      if (lower(center) !== lower(sim.player)) return
       bounds.center.set(center.x, 0.92, center.z)
       if (!frustum.intersectsSphere(bounds)) return
       shades[i].visible = true

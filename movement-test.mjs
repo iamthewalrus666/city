@@ -36,7 +36,7 @@ try {
       window.dragCount = 0
       document
         .querySelector(classic ? '#stick' : '#pad')
-        .addEventListener('pointermove', () => window.dragCount++)
+        .addEventListener('touchmove', () => window.dragCount++)
       const ctx = document.querySelector(classic ? '#map' : '#plan').getContext('2d')
       const translate = ctx.translate.bind(ctx)
       let centered = false
@@ -71,6 +71,15 @@ try {
           y: start.y + dz * r.width * 0.14,
         })
         await page.waitForFunction((n) => window.dragCount > n, before, { polling: 15, timeout: 2500 })
+        const knob = await page.locator(pad + ' i').boundingBox()
+        const kx = knob.x + knob.width / 2 - (r.x + r.width / 2)
+        const ky = knob.y + knob.height / 2 - (r.y + r.height / 2)
+        assert.ok(
+          Math.hypot(kx, ky) > 0.125 * r.width &&
+            Math.abs(kx * dz - ky * dx) < 2 &&
+            kx * dx + ky * dz > 0,
+          'Wrong knob vector ' + [kx, ky, dx, dz],
+        )
         const pos = await run()
         const x = pos.x - prev.x,
           z = pos.z - prev.z
@@ -86,6 +95,28 @@ try {
         )
       })
       assert.deepEqual(await run(), prev)
+      const center = { x: r.x + r.width / 2, y: r.y + r.height / 2, id: 1 }
+      const view = { x: width * 0.62, y: height * 0.42, id: 2 }
+      await touch('touchStart', center)
+      await touch('touchStart', center, view)
+      for (let i = 0; i < 8; i++) {
+        const angle = (i * Math.PI) / 4,
+          dx = Math.sin(angle),
+          dy = -Math.cos(angle)
+        const before = await page.evaluate(() => window.dragCount)
+        await touch(
+          'touchMove',
+          { x: center.x + dx * r.width * 0.62, y: center.y + dy * r.height * 0.62, id: 1 },
+          { ...view, x: view.x + Math.sin((i * Math.PI) / 7) * 28 },
+        )
+        await page.waitForFunction((n) => window.dragCount > n, before, { polling: 15, timeout: 2500 })
+        const k = await page.locator(pad + ' i').boundingBox()
+        assert(Math.abs((k.x + k.width / 2 - center.x) / r.width - 0.31 * dx) < 0.02)
+        assert(Math.abs((k.y + k.height / 2 - center.y) / r.height - 0.31 * dy) < 0.02)
+      }
+      await touch('touchCancel')
+      const reset = await page.locator(pad + ' i').boundingBox()
+      assert(Math.hypot(reset.x + reset.width / 2 - center.x, reset.y + reset.height / 2 - center.y) < 1)
     }
     await c.detach()
   }

@@ -3,13 +3,24 @@ import './station.css'
 import { bindPad } from './pad'
 import {
   Station,
+  nearLink,
+  lower,
+  zone,
+  lowerColumns,
+  links,
+  lowerShops,
+  lowerBenches,
+  platformNames,
+  escalators,
+  hall,
+  decks,
+  rect,
+  type Rect,
   cameraClear,
   defaultPitch,
   gates,
   pitch,
-  along,
   pillars,
-  stairs,
   shops,
   planters,
   barriers,
@@ -53,9 +64,9 @@ export function initStation(tone: Sound) {
     $('station-heading').textContent = hud.hidden ? '操作方法' : '西宮北口駅'
     $('directions').innerHTML =
       (mobile
-        ? '左スティックで移動、スワイプで視点移動。◎で正面に戻ります。パンチは右下のボタンです。'
+        ? '左の丸を全方向にドラッグ、または外周の矢印を押し続けて移動。画面をスワイプして視点移動。◎で正面に戻ります。パンチは右下のボタンです。'
         : 'WASD で移動。ドラッグか左右キーで視点を回転。J または左クリックでパンチ。Esc で一時停止。') +
-      '<br><br>改札は近づくと自動で開きます。案内図を押すと拡大します。'
+      '<br><br>改札は近づくと自動で開きます。案内図を押すと拡大します。青い印の近くで階を移動できます。'
     $('station-actions').hidden = hud.hidden
     $('continue').textContent = hud.hidden ? '戻る' : '再開'
     dialog.showModal()
@@ -133,6 +144,13 @@ export function initStation(tone: Sound) {
       release()
       dialog.close()
     }
+    function changeLevel() {
+      if (full || dialog.open || !sim.transfer()) return
+      release()
+      cameraArm = 4
+      lastMap = -1
+    }
+    $('level').onclick = changeLevel
     $('turn').onclick = () => {
       sim.camera = sim.player.yaw
       sim.pitch = defaultPitch
@@ -152,6 +170,10 @@ export function initStation(tone: Sound) {
       if (e.code === 'Escape') {
         e.preventDefault()
         $('freeze').click()
+        return
+      }
+      if (e.code === 'KeyF') {
+        changeLevel()
         return
       }
       if (e.code === 'KeyJ') sim.strike()
@@ -244,13 +266,24 @@ export function initStation(tone: Sound) {
         map(plan, sim, false)
         lastMap = sim.time
       }
-      const place = sim.inside
-        ? p.z > 19
-          ? '5号線　今津方面'
-          : Math.hypot(p.x, p.z) < 8
-            ? 'カリヨンの鐘'
-            : '2階　改札内'
-        : '改札外　' + sim.lastGate
+      const link = nearLink(p)
+      const level = $('level')
+      level.hidden = !link || sim.phase === 'caught'
+      if (link) {
+        const text =
+          (mobile ? '' : 'F　') + (lower(p) ? '↑ 2F　コンコース' : '↓ 1F　' + platformNames[link.line])
+        if (level.textContent !== text) level.textContent = text
+      }
+      const line = zone(p)
+      const place = line
+        ? '1F　' + platformNames[line]
+        : sim.inside
+          ? p.z > 19
+            ? '5号線　今津方面'
+            : Math.hypot(p.x, p.z) < 8
+              ? 'カリヨンの鐘'
+              : '2階　改札内'
+          : '改札外　' + sim.lastGate
       if ($('place').textContent !== place) $('place').textContent = place
       $('news').hidden = sim.ttl <= 0
       if ($('news').textContent !== sim.message) $('news').textContent = sim.message
@@ -264,7 +297,7 @@ export function initStation(tone: Sound) {
         caught: '確保',
       }[sim.phase]
       if ($('report').textContent !== report) $('report').textContent = report
-      pose(sim.time, arm > 0.8, camera)
+      pose(sim.time, arm > 1.4, camera)
       renderer.render(scene, camera)
     }
     requestAnimationFrame(frame)
@@ -273,94 +306,102 @@ export function initStation(tone: Sound) {
 function map(canvas: HTMLCanvasElement, sim: Station, full: boolean) {
   const c = canvas.getContext('2d')!,
     n = canvas.width,
-    p = sim.player
-  c.fillStyle = '#0f2037'
+    p = sim.player,
+    down = lower(p)
+  c.fillStyle = '#10233d'
   c.fillRect(0, 0, n, n)
   c.save()
   c.translate(n / 2, n / 2)
   if (!full) c.rotate(sim.camera)
-  c.scale(n / (full ? 90 : 43), n / (full ? 90 : 43))
-  c.translate(full ? 0 : -p.x, full ? -14 : -p.z)
-  c.fillStyle = '#b0bbc1'
-  c.fillRect(-19, -27, 40, 54)
-  c.fillRect(3, 26, 12, 29)
-  c.fillStyle = '#f8e8c8'
-  c.fillRect(-19, -19, 36, 38)
-  c.fillRect(3, 18, 12, 30)
-  c.fillStyle = '#556171'
-  for (const b of [...stairs, ...shops, ...planters, ...barriers, ...dividers, ...offices, ...machines])
-    c.fillRect(b.x - b.w / 2, b.z - b.d / 2, b.w, b.d)
-  function dot(pos: Pos, color: string, r: number) {
+  const scale = n / (full ? 94 : 43)
+  c.scale(scale, scale)
+  c.translate(full ? 0 : -p.x, full ? (down ? 118 : -13) : -p.z)
+  function blocks(objects: Rect[], color: string) {
+    c.fillStyle = color
+    for (const b of objects) c.fillRect(b.x - b.w / 2, b.z - b.d / 2, b.w, b.d)
+  }
+  function dot(a: Pos, color: string, r: number) {
     c.beginPath()
-    c.arc(pos.x, pos.z, r, 0, PI * 2)
+    c.arc(a.x, a.z, r, 0, PI * 2)
     c.fillStyle = color
     c.fill()
   }
-  for (const b of [...pillars, ...platformColumns]) dot(b, '#556171', 0.5)
-  c.fillStyle = '#8b5943'
-  for (const b of seats) c.fillRect(b.x - 1, b.z - 0.35, 2, 0.7)
   function label(
     x: number,
-    y: number,
-    value: string,
-    size = 3.35,
-    color = '#fff5d1',
+    z: number,
+    str: string,
+    size = 3,
+    color = '#fff0c9',
     align: CanvasTextAlign = 'left',
   ) {
     c.font = 'bold ' + size + 'px sans-serif'
-    c.fillStyle = color
     c.textAlign = align
-    c.fillText(value, x, y)
+    c.fillStyle = color
+    c.fillText(str, x, z)
   }
   if (full) {
-    c.fillStyle = '#203855'
-    for (const x of [-43, 23]) c.fillRect(x, -28, 20, 0.18)
-    label(-42, -22, '駅案内', 4)
-    label(-42, -18, '2F  /  HK 08', 2.55, '#a0b6cf')
-    label(41, -22, '北  ↑', 3.7, '#fff5d1', 'right')
-    label(41, -17, 'NORTH', 2.3, '#a0b6cf', 'right')
-    label(-42, 0, '時計台', 3.55)
-    label(-42, 4, 'カリヨンの鐘', 2.65, '#c8ddf0')
-    label(-42, 37, '5号線', 3.55)
-    label(-42, 41, '今津方面', 2.9, '#c8ddf0')
-    label(41, 53, '閉じる ×', 3, '#fff5d1', 'right')
-    c.strokeStyle = '#c9a55d'
-    c.lineWidth = 0.28
-    for (const [x1, z1, x2] of [
-      [-29, -1, -1.6],
-      [-29, 36, 8],
-    ]) {
-      c.beginPath()
-      c.moveTo(x1, z1)
-      c.lineTo(x2, z1)
-      c.stroke()
-    }
-    const a = sim.staff ? '駅員' : '現在地'
-    dot({ x: -40.5, z: 50 }, sim.staff ? '#ef9331' : '#235cba', 1.17)
-    label(-38, 51, a, 3)
-    if (sim.officer) {
-      dot({ x: -40.5, z: 55 }, '#e73351', 1.17)
-      label(-38, 56, '警察', 3)
-    }
+    const z = down ? -159 : -28
+    label(-42, z, '駅案内　' + (down ? '1F' : '2F'), 3.8)
+    label(42, z, '北 ↑', 3.45, '#fff0c9', 'right')
   }
-  for (const g of gates) {
-    const w = g.lanes * pitch
-    c.fillStyle = '#099378'
-    if (g.axis === 'z') c.fillRect(g.x - w / 2, g.z - 0.56, w, 1.12)
-    else c.fillRect(g.x - 0.56, g.z - w / 2, 1.12, w)
+  if (!down) {
+    blocks(hall, '#f8e8ca')
+    blocks(
+      [rect(4.5, -22, 55, 6), rect(-5, 22, 24, 6), rect(27, 18, 18, 16), rect(13, 51.5, 12, 7)],
+      '#a5b9c2',
+    )
+    blocks([...dividers, ...barriers, ...offices, ...machines, ...escalators], '#56687c')
+    blocks(shops, '#bc8055')
+    blocks(planters, '#54816c')
+    for (const b of [...pillars, ...platformColumns]) dot(b, '#53657b', 0.45)
+    for (const b of seats) {
+      c.fillStyle = '#734534'
+      c.fillRect(b.x - 1, b.z - 0.35, 2, 0.7)
+    }
+    for (const g of gates) {
+      const w = g.lanes * pitch
+      c.fillStyle = '#03977a'
+      if (g.axis === 'z') c.fillRect(g.x - w / 2, g.z - 0.6, w, 1.2)
+      else c.fillRect(g.x - 0.6, g.z - w / 2, 1.2, w)
+    }
+    dot({ x: 0, z: 0 }, '#db9626', 1.5)
+    for (const a of sim.passengers) dot(a, '#6b795d', 0.42)
     if (full) {
-      if (g.axis === 'x') label(g.x + 6, g.z + 1, g.name)
-      else if (g.z > 27) label(g.x + 9, g.z + 1, g.name)
-      else {
-        const a = along(g, 0, 4.75)
-        label(a.x, a.z + 1, g.name, 3.15, '#0d2743', 'center')
-      }
+      label(0, -21, '北改札口', 2.8, '#0b2944', 'center')
+      label(-6, 23.4, '南改札口', 2.8, '#0b2944', 'center')
+      label(26, 19, '東改札口', 2.8, '#0b2944', 'center')
+      label(22, 49, '南東改札口')
+      label(-42, 33, '時計台', 3.2)
+      label(-42, 37, 'カリヨンの鐘', 2.65, '#c8ddf0')
+      dot({ x: -44, z: 32 }, '#db9626', 1.2)
+      label(22, 37, '5　今津方面')
+      label(-42, 44, '店・売店', 2.7)
+      dot({ x: -44, z: 43 }, '#bc8055', 1.2)
+      label(-42, 51, '階段・エレベーター', 2.7)
+      dot({ x: -44, z: 50 }, '#126799', 1.2)
+    }
+  } else {
+    blocks(decks, '#e2ddcd')
+    blocks(lowerShops, '#bc8055')
+    blocks(lowerBenches, '#386d6e')
+    for (const a of lowerColumns) dot(a, '#697476', 0.47)
+    if (full) {
+      label(17, -139, '6・7   宝塚方面', 3.1)
+      label(0, -109.25, '3・4   大阪梅田方面', 3, '#fff0c9', 'center')
+      label(0, -97, '1・2   神戸三宮方面', 3, '#fff0c9', 'center')
+      label(-43, -81, '青い印から 2F へ', 3.2)
     }
   }
-  dot({ x: 0, z: 0 }, '#c38a32', 1.2)
-  for (const a of sim.passengers) dot(a, '#687989', 0.36)
-  if (sim.staff) dot(sim.staff, '#ef9331', 0.85)
-  if (sim.officer) dot(sim.officer, '#e73351', 1)
+  for (const l of links) {
+    const b = down ? l.base : l.top
+    const a = down ? l.exit : l.entry
+    blocks([b], '#596c83')
+    dot(a, '#126799', full ? 1.68 : 0.91)
+    if (full) label(a.x, a.z + 0.81, l.lift ? '↕' : down ? '↑' : '↓', 2.33, '#fff', 'center')
+  }
+  if (sim.staff && !down) dot(sim.staff, '#ef9331', 0.85)
+  if (sim.officer && lower(sim.officer) === down) dot(sim.officer, '#e73351', 1)
+  if (full) label(42, down ? -75 : 55, '閉じる ×', 3, '#fff5d1', 'right')
   c.translate(p.x, p.z)
   c.rotate(-sim.camera)
   c.beginPath()
