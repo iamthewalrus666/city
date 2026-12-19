@@ -1,7 +1,17 @@
 import * as T from 'three'
 import * as shape from './station-shapes.ts'
 import { celPaint } from './station-light.ts'
-import { type Person, type Station, worldPoint, kickDuration } from './station.ts'
+import {
+  type Person,
+  type Station,
+  worldPoint,
+  kickDuration,
+  kickContact,
+  drop,
+  progress,
+  run,
+} from './station.ts'
+import { bend, foot, plant, thighLength, shinLength } from './station-motion.ts'
 const { sin, cos, PI } = Math
 const cube = new T.BoxGeometry(),
   oval = new T.SphereGeometry(0.5, 14, 10),
@@ -42,8 +52,8 @@ export function figure(role: Role, i: number) {
       : police
         ? 0x305591
         : [
-            0x316979, 0xa25452, 0x677155, 0xe5bf8d, 0x715a82, 0x475678, 0x457069, 0x9f6b50, 0xa78971,
-            0x3d6585, 0x525670, 0xae606b,
+            0x316979, 0xa25452, 0x677155, 0xe5bf8d, 0x715a82, 0x475678, 0x457069, 0x9f6b50,
+            0xa78971, 0x3d6585, 0x525670, 0xae606b,
           ][i % 12]
   const bag = girl ? 0x8c4431 : 0x262b3e
   const pieces: { p: T.Mesh; c: T.Color }[] = []
@@ -305,20 +315,24 @@ export function figure(role: Role, i: number) {
   const arms: T.Group[] = [],
     forearms: T.Group[] = [],
     legs: T.Group[] = [],
-    knees: T.Group[] = []
+    knees: T.Group[] = [],
+    ankles: T.Group[] = []
+  const feet = [foot(), foot()]
   for (const s of [-1, 1]) {
-    const leg = group(hips, s * 0.088, 0, 0),
-      knee = group(leg, 0, -0.39)
+    const leg = group(root, s * 0.088),
+      knee = group(leg, 0, -thighLength),
+      ankle = group(knee, 0, -shinLength)
     legs.push(leg)
     knees.push(knee)
+    ankles.push(ankle)
     add(leg, girl ? 0x202540 : 0x313a56, 0, 0, 0, 1, 1, 1, shape.thigh)
     add(knee, ink, 0, -0.021, 0, 0.154, 0.138, 0.163)
     add(knee, ink, 0, 0, 0, girl ? 1 : 1.23, 1, 1, shape.shin)
-    add(knee, 0x442532, 0, -0.402, 0, 1, 1, 1, shape.boot)
-    add(knee, 0x211a30, 0, -0.447, 0, 0.148, 0.032, 0.263, oval)
+    add(ankle, 0x442532, 0, 0, 0, 1, 1, 1, shape.boot)
+    add(ankle, 0x211a30, 0, -0.045, -0.045, 0.148, 0.032, 0.263, oval)
     if (student) {
-      add(knee, 0x734436, 0, -0.364, -0.077, 0.129, 0.022, 0.051, oval)
-      add(knee, gold, 0, -0.353, -0.077, 0.049, 0.012, 0.023, cube)
+      add(ankle, 0x734436, 0, 0.038, -0.077, 0.129, 0.022, 0.051, oval)
+      add(ankle, gold, 0, 0.049, -0.077, 0.049, 0.012, 0.023, cube)
     }
     const arm = group(chest, s * 0.203, 0.403, 0),
       forearm = group(arm, 0, -0.269, 0)
@@ -337,10 +351,14 @@ export function figure(role: Role, i: number) {
   const scale = student ? (girl ? 0.958 : 1.012) : official ? 1 : 0.925 + (i % 4) * 0.033
   root.scale.setScalar(scale)
   let last = -1,
-    weight = 0
+    weight = 0,
+    speed = 0
   return {
     root,
     pieces,
+    hips,
+    ankles,
+    feet,
     pose(n: Person | Station, t: number) {
       const player = 'player' in n,
         p = player ? n.player : n
@@ -353,53 +371,63 @@ export function figure(role: Role, i: number) {
       const punch = player ? Math.max(0, n.punch) : 0
       const kt = player && n.kick > 0 ? kickDuration - n.kick : -1
       const smooth = (a: number, b: number, x: number) => T.MathUtils.smoothstep(x, a, b)
-      const chamber = smooth(0, 0.15, kt) * (1 - smooth(0.38, 0.62, kt))
-      const extend = smooth(0.13, 0.27, kt) * (1 - smooth(0.32, 0.47, kt))
+      const chamber = smooth(0, 0.15, kt) * (1 - smooth(0.38, kickDuration, kt))
+      const extend = smooth(0.14, kickContact, kt) * (1 - smooth(0.31, 0.48, kt))
       const jab = smooth(0.0, 0.12, 0.38 - punch) * (1 - smooth(0.15, 0.38, 0.38 - punch))
       const hurt = smooth(0.2, 1.5, hit)
-      const action = Math.max(jab, chamber)
+      const plantKick = smooth(0, 0.08, kt) * (1 - smooth(kickDuration - 0.12, kickDuration, kt))
+      const action = Math.max(jab, plantKick)
       const snap = t < last || t - last > 0.28
       const axis = Math.atan2(sin(p.yaw - root.rotation.y), cos(p.yaw - root.rotation.y))
       root.rotation.y += axis * (snap ? 1 : 1 - Math.exp(-dt * (kt >= 0 || punch > 0 ? 29 : 16)))
-      const moving = Math.min(1, p.walk * 0.95)
+      const moving = Math.min(1, p.walk * 1.6)
       weight = snap ? moving : T.MathUtils.damp(weight, moving, 15, dt)
+      speed = snap ? p.walk : T.MathUtils.damp(speed, p.walk, 13, dt)
       last = t
       const walk = weight * (1 - action),
-        sprint = Math.min(1, p.walk / 4.3)
-      const cycle = player ? (n.stride * PI) / 1.14 : t * (official ? 10.8 : 5.55) + i
-      const phase = sin(cycle) * walk
+        sprint = Math.min(1, speed / 4.3)
+      const cycle = n.stride * PI
       const breath = sin(2.48 * t + i * 0.7)
       const location = worldPoint(p)
       root.position.set(location.x, location.y, location.z)
-      hips.position.set(
-        -0.072 * chamber + 0.019 * phase,
-        sitting
-          ? 0.54
-          : 0.868 +
-              walk * (0.009 - 0.036 * cos(2 * cycle)) -
-              0.053 * chamber +
-              0.055 * extend +
+      const l = p.stair
+      const at = l ? progress(p, l) : 0
+      const slope = l ? (drop(l, at + 0.58) - drop(l, at - 0.58)) / 0.72 : 0
+      let limit = Infinity
+      for (let k = 0; k < 2; k++) {
+        const s = k ? 1 : -1
+        limit = Math.min(
+          limit,
+          plant(feet[k], p, scale, root.rotation.y, t, s, n.stride, speed, walk, sprint),
+        )
+        if (sitting) feet[k].forward = 0.39
+        if (lean) feet[k].forward = 0.098 + s * 0.061
+      }
+      const movingHip = 0.799 - 0.147 * slope
+      const rest = 0.839 + (feet[0].ground + feet[1].ground) / (2 * scale)
+      // Flex both legs before stepping off either end of a moving belt.
+      const upright = l?.moving ? smooth(0.32, 1.16, Math.min(at, run - at)) : 1
+      const hip = sitting
+        ? 0.54
+        : Math.min(
+            limit,
+            T.MathUtils.lerp(movingHip, rest, (1 - walk) * upright) -
+              0.055 * chamber +
+              0.044 * extend +
               0.004 * breath,
-        0,
-      )
+          )
+      const phase = T.MathUtils.clamp((feet[1].forward - feet[0].forward) * 1.86, -1, 1) * walk
+      hips.position.set(-0.058 * chamber + 0.014 * phase, hip, 0)
       hips.rotation.y = -phase * 0.1 + 0.32 * extend
       hips.rotation.z = phase * 0.043 + 0.066 * chamber
       for (let k = 0; k < 2; k++) {
         const s = k ? 1 : -1
         const f = phase * s
-        const lift = Math.max(0, s * cos(cycle)) * walk
-        const stairs = p.stair && !p.stair.moving
-        const knee = lift * (0.61 + 0.63 * sprint + (stairs ? 0.43 : 0))
-        legs[k].rotation.set(
-          sitting
-            ? 1.55
-            : lean
-              ? 0.15 + s * 0.081
-              : f * (0.41 + 0.33 * sprint) + knee * 0.54 + (stairs ? 0.14 : 0),
-          0,
-          s * 0.026,
-        )
-        knees[k].rotation.x = sitting ? -1.59 : lean ? -0.07 : -knee - 0.055
+        const joint = bend(feet[k], hip, scale)
+        legs[k].position.y = hip
+        legs[k].rotation.set(joint.upper, 0, 0)
+        knees[k].rotation.x = joint.knee
+        ankles[k].rotation.x = joint.ankle
         arms[k].rotation.set(
           reading ? 0.295 : -f * (0.26 + 0.45 * sprint),
           reading ? s * 0.425 : 0,
@@ -409,10 +437,14 @@ export function figure(role: Role, i: number) {
         forearms[k].rotation.x = reading ? 1.55 : 0.16 + walk * (0.28 + 0.55 * sprint)
       }
       if (chamber > 0) {
-        legs[1].rotation.set(1.41 * chamber + 0.51 * extend, -0.22 * extend, 0.14 * chamber)
-        knees[1].rotation.x = -1.89 * chamber + 1.74 * extend
-        legs[0].rotation.x = -0.04 + 0.29 * chamber - 0.27 * extend
-        knees[0].rotation.x = -0.43 * chamber + 0.389 * extend
+        legs[1].rotation.set(
+          T.MathUtils.lerp(legs[1].rotation.x, 1.41, chamber) + 0.51 * extend,
+          -0.16 * extend,
+          0.105 * chamber,
+        )
+        knees[1].rotation.x = T.MathUtils.lerp(knees[1].rotation.x, -1.89, chamber) + 1.74 * extend
+        ankles[1].rotation.x = T.MathUtils.lerp(ankles[1].rotation.x, 0.23, chamber) - 0.58 * extend
+        feet[1].lift += chamber * 0.6
         arms[0].rotation.x += chamber * 0.64
         arms[1].rotation.x -= chamber * 0.62
         for (let k = 0; k < 2; k++) {

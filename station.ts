@@ -3,6 +3,7 @@ export type Pos = { x: number; z: number; stair?: Link }
 export type Person = Pos & {
   yaw: number
   walk: number
+  stride: number
   role: 'walk' | 'seat' | 'lean' | 'staff' | 'police'
   phone: boolean
   hit: number
@@ -136,7 +137,8 @@ export function areaName(p: Pos) {
   const line = zone(p)
   if (line === 'outside')
     return p.x < 6 ? '南西口　駅前広場' : p.x < 19 ? '西宮北口南踏切' : '南東口　改札外'
-  if (line === 67 && p.z < -124 && (p.x < -8 || p.x > 18)) return (p.x < 0 ? '7' : '6') + '号線　降車側'
+  if (line === 67 && p.z < -124 && (p.x < -8 || p.x > 18))
+    return (p.x < 0 ? '7' : '6') + '号線　降車側'
   if (line) return platformNames[line]
   if (p.z < -29) return '北西口　甲風園方面'
   if (p.x > 32 && p.z < -20) return '北東口　アクタ方面'
@@ -181,6 +183,10 @@ export const flightSteps = 16,
 export const run = 2 * flight + landing
 const opening = 6.2
 export const escalatorSpeed = 1.45
+export const beltPitch = run / (flightSteps * 2)
+export function beltShift(l: Link, time: number) {
+  return (((time * escalatorSpeed) % beltPitch) - beltPitch / 2) * (l.kind === 'up' ? -1 : 1)
+}
 // dir points out of the stairwell onto the concourse. The lower mouth faces the other way.
 function link(
   code: string,
@@ -243,7 +249,9 @@ export const links = [
 export const flights = links.filter((l) => !l.lift)
 export const lowerStairs = links.map((l) => l.base)
 export function nearLink(p: Pos) {
-  return p.stair ? undefined : links.find((l) => l.lift && dist(p, lower(p) ? l.exit : l.entry) < 1.45)
+  return p.stair
+    ? undefined
+    : links.find((l) => l.lift && dist(p, lower(p) ? l.exit : l.entry) < 1.45)
 }
 export const progress = (p: Pos, l: Link) => (l.lip - p.x) * l.dir
 export function drop(l: Link, s: number) {
@@ -251,6 +259,20 @@ export function drop(l: Link, s: number) {
   return l.moving
     ? (floorHeight * d) / run
     : (floorHeight * (min(flight, d) + max(0, d - flight - landing))) / (2 * flight)
+}
+// The camera and navigation follow the continuous ramp. Shoes stand on the
+// actual horizontal tread, including the moving bank between the comb plates.
+export function treadHeight(l: Link, s: number, time: number) {
+  if (s <= 0 || s >= run) return -drop(l, s)
+  if (l.moving) {
+    if (s < 0.21) return 0
+    if (s > run - 0.21) return -floorHeight
+    const shift = beltShift(l, time)
+    return -drop(l, (Math.floor((s - shift) / beltPitch) + 0.5) * beltPitch + shift)
+  }
+  if (s >= flight && s < flight + landing) return -floorHeight / 2
+  const offset = s >= flight + landing ? landing : 0
+  return -drop(l, offset + (Math.floor((s - offset) / tread) + 0.5) * tread)
 }
 export function worldPoint(p: Pos) {
   return {
@@ -425,7 +447,8 @@ for (const g of gates) {
     const p = along(g, i * pitch - half)
     walls.push(rect(p.x, p.z, g.axis === 'x' ? 1.85 : 0.36, g.axis === 'x' ? 0.36 : 1.85))
   }
-  const [lo, hi] = g.sign < 0 ? [-23, 32] : g.axis === 'x' ? [10, 26] : g.z > 30 ? [8.9, 19] : [-17, 7]
+  const [lo, hi] =
+    g.sign < 0 ? [-23, 32] : g.axis === 'x' ? [10, 26] : g.z > 30 ? [8.9, 19] : [-17, 7]
   const c = g.axis === 'x' ? g.z : g.x
   for (const [a, b] of [
     [lo, c - half],
@@ -442,7 +465,8 @@ export function clear(p: Pos, r = 0.29) {
   const area = down ? decks : hall
   if (
     !area.some(
-      (b) => abs(p.x - b.x) <= b.w / 2 + (down ? -r : 0) && abs(p.z - b.z) <= b.d / 2 + (down ? -r : 0),
+      (b) =>
+        abs(p.x - b.x) <= b.w / 2 + (down ? -r : 0) && abs(p.z - b.z) <= b.d / 2 + (down ? -r : 0),
     )
   )
     return false
@@ -482,7 +506,8 @@ const gridWidth = 208,
   gridRows = 432,
   gridSize = gridWidth * gridRows
 const gridKey = (p: Pos) => (round(p.z * 2) + 310) * gridWidth + round(p.x * 2) + 104
-const gridPoint = (i: number) => pt(((i % gridWidth) - 104) / 2, (Math.floor(i / gridWidth) - 310) / 2)
+const gridPoint = (i: number) =>
+  pt(((i % gridWidth) - 104) / 2, (Math.floor(i / gridWidth) - 310) / 2)
 const cellFree = new Uint8Array(gridSize)
 const visits = new Uint32Array(gridSize),
   previous = new Int32Array(gridSize),
@@ -568,6 +593,7 @@ const person = (p: Pos, role: Person['role'], yaw = 0): Person => ({
   role,
   yaw,
   walk: 0,
+  stride: 0,
   phone: role === 'seat' || role === 'lean',
   hit: 0,
   goal: { ...p },
@@ -577,6 +603,9 @@ const person = (p: Pos, role: Person['role'], yaw = 0): Person => ({
 const walkers = [pt(-5, -9), pt(4.8, -10), pt(-5, 9), pt(6, 10)]
 export const kickDuration = 0.65,
   kickContact = 0.27
+export function stepLength(speed: number) {
+  return 0.62 + 0.48 * min(1, max(0, (speed - 1.12) / 3.18))
+}
 export class Station {
   player: Pos & { yaw: number; walk: number } = { ...spawn, yaw: 0, walk: 0 }
   camera = 0
@@ -584,7 +613,9 @@ export class Station {
   time = 0
   passengers = [
     ...walkers.map((p) => person(p, 'walk')),
-    ...seats.map((p) => person(pt(p.x, p.z + Math.sign(p.z) * 0.39), 'seat', p.z < 0 ? 0 : Math.PI)),
+    ...seats.map((p) =>
+      person(pt(p.x, p.z + Math.sign(p.z) * 0.39), 'seat', p.z < 0 ? 0 : Math.PI),
+    ),
     ...[-1, 1].flatMap((x) =>
       [-1, 1].map((z) => person(pt(x * 5.75, z * 6), 'lean', (x * Math.PI) / 2)),
     ),
@@ -640,7 +671,9 @@ export class Station {
     this.pitch = defaultPitch
     this.lastLink = l
     this.replan = 0
-    this.announce(down ? '1F　' + destination(l) : this.inside ? '2F　中央コンコース' : '2F　改札外')
+    this.announce(
+      down ? '1F　' + destination(l) : this.inside ? '2F　中央コンコース' : '2F　改札外',
+    )
     this.onSound(down ? 490 : 660, 0.15)
     return true
   }
@@ -742,7 +775,8 @@ export class Station {
       // On a flight the officer can turn around if the player doubles back.
       if (o.stair) {
         const l = o.stair
-        const direction = p.stair === l ? Math.sign(p.x - o.x) : targetLine === l.line ? -l.dir : l.dir
+        const direction =
+          p.stair === l ? Math.sign(p.x - o.x) : targetLine === l.line ? -l.dir : l.dir
         o.walk = 5.5
         o.yaw = (-direction * Math.PI) / 2
         onSteps(
@@ -876,12 +910,14 @@ export class Station {
         this.replan = 0
       }
     } else walkInCrowd(p, dx * dt, dz * dt, this.passengers)
+    const ride = p.stair ?? stair
+    const belt = ride?.moving ? (ride.kind === 'up' ? 1 : -1) * ride.dir * escalatorSpeed * dt : 0
     const travelled = Math.hypot(
-      p.x - origin.x,
+      p.x - origin.x - belt,
       p.z - origin.z + (lower(p) ? floorOffset : 0) - (lower(origin) ? floorOffset : 0),
     )
-    if (!p.stair?.moving) p.walk = min(p.walk, travelled / max(0.00001, dt))
-    this.stride += p.walk * dt
+    p.walk = min(p.walk, travelled / max(0.00001, dt))
+    this.stride += (p.walk * dt) / stepLength(p.walk)
     if (!lower(p) && !p.stair && !stair)
       for (const gate of gates) {
         const before = fromGate(gate, origin),
@@ -911,7 +947,10 @@ export class Station {
         n.walk = 0
         n.wait = 0.3 + this.random() * 1.8
         for (let i = 0; i < 12; i++) {
-          const target = pt(n.home.x + (this.random() - 0.5) * 7, n.home.z + (this.random() - 0.5) * 7)
+          const target = pt(
+            n.home.x + (this.random() - 0.5) * 7,
+            n.home.z + (this.random() - 0.5) * 7,
+          )
           if (line(n, target, 0.42)) {
             n.goal = target
             break
@@ -928,9 +967,21 @@ export class Station {
           n.walk = 0
           n.goal = pt(n.x, n.z)
           n.yaw = atan2(n.x - p.x, n.z - p.z)
-        } else slide(n, -sin(n.yaw) * dt * n.walk, -cos(n.yaw) * dt * n.walk)
+        } else {
+          const x = n.x,
+            z = n.z
+          slide(n, -sin(n.yaw) * dt * n.walk, -cos(n.yaw) * dt * n.walk)
+          n.stride += Math.hypot(n.x - x, n.z - z) / stepLength(n.walk)
+        }
       }
     }
+    const responder = this.officer ?? this.staff
+    const beforeMove = responder && worldPoint(responder)
     this.incident(dt)
+    if (responder && beforeMove) {
+      const afterMove = worldPoint(responder)
+      const distance = Math.hypot(afterMove.x - beforeMove.x, afterMove.z - beforeMove.z)
+      responder.stride += distance / stepLength(responder.walk)
+    }
   }
 }

@@ -36,7 +36,8 @@ import {
   dividers,
   type Rect,
   type Link,
-  escalatorSpeed,
+  beltPitch,
+  beltShift,
   flight,
   landing,
   flightSteps,
@@ -1218,7 +1219,6 @@ export function buildStation(scene: T.Scene, sim: Station) {
   finishBatches()
   // Move a whole bank of repeating treads in one draw call. When its offset
   // wraps by one tread the fixed plates at the two ends hide the seam.
-  const beltPitch = run / (flightSteps * 2)
   const belts = flights
     .filter((l) => l.moving)
     .map((l) => {
@@ -1690,8 +1690,7 @@ export function buildStation(scene: T.Scene, sim: Station) {
       // The lower platforms are visible through the wells before the player steps in.
       const p = sim.player
       for (const { l, mesh } of belts) {
-        const s =
-          (((sim.time * escalatorSpeed) % beltPitch) - beltPitch / 2) * (l.kind === 'up' ? -1 : 1)
+        const s = beltShift(l, sim.time)
         mesh.position.set(-s * l.dir, (-s * floorHeight) / run, 0)
       }
       for (let j = 0; j < services.length; j++) {
