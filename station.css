@@ -505,3 +505,82 @@
     bottom: calc(var(--b) + clamp(156px, 27vmin, 212px));
   }
 }
+#quality-settings {
+  background: #ffffff09;
+  padding: 8px 14px;
+  border-radius: 12px;
+  text-align: left;
+}
+#quality-settings label {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  min-height: 39px;
+  font-size: 14px;
+}
+#quality-settings select {
+  max-width: 64%;
+  padding: 7px;
+  background: #233d5e;
+  border: 1px solid #86a0c0;
+  color: #fff5d8;
+  border-radius: 8px;
+  font: inherit;
+}
+#show-meter {
+  width: 20px;
+  height: 20px;
+  accent-color: #ffd377;
+}
+#frame-meter {
+  top: calc(var(--t) + 92px);
+  left: var(--l);
+  padding: 8px 10px;
+  background: #10223cee;
+  border-radius: 8px;
+  font:
+    11px/1.4 ui-monospace,
+    monospace;
+  white-space: pre;
+  color: #fff6d8;
+  pointer-events: none;
+}
+@media (max-height: 510px) and (orientation: landscape) {
+  #station-dialog {
+    width: min(680px, 94vw);
+    padding: 12px 18px;
+  }
+  #station-dialog p {
+    margin: 8px 0;
+    line-height: 1.5;
+  }
+  #station-dialog h2 {
+    font-size: 18px;
+    margin: 0;
+  }
+  #station-dialog button {
+    width: auto;
+    min-width: 132px;
+    padding: 0 14px;
+    margin: 8px auto 0;
+    height: 38px;
+  }
+  #station-actions:not([hidden]),
+  #quality-settings {
+    display: flex;
+    gap: 10px;
+    justify-content: space-between;
+  }
+  #quality-settings {
+    padding: 2px 10px;
+  }
+  #quality-settings label {
+    font-size: 13px;
+    white-space: nowrap;
+  }
+  #frame-meter {
+    top: calc(var(--t) + 60px);
+    font-size: 10px;
+  }
+}

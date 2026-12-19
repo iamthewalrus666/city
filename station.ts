@@ -474,53 +474,83 @@ function line(a: Pos, b: Pos, r = 0.26) {
     if (!clear(pt(a.x + ((b.x - a.x) * i) / n, a.z + ((b.z - a.z) * i) / n), r)) return false
   return true
 }
-// Shortest walkable route through the same gate lanes used by the player.
-export function routeTo(start: Pos, end: Pos) {
-  if (line(start, end, 0.29)) return [pt(end.x, end.z)]
-  const step = 0.5,
-    key = (x: number, z: number) => (x + 100) * 512 + z + 320
-  const q = [pt(round(start.x / step), round(start.z / step))],
-    from = [-1]
-  const seen = new Set<number>([key(q[0].x, q[0].z)])
-  let best = 0,
-    near = Infinity
-  const world = (i: number) => pt(q[i].x * step, q[i].z * step)
-  for (let i = 0; i < q.length; i++) {
-    const a = q[i],
-      d = dist(world(i), end)
-    if (d < near) {
-      best = i
-      near = d
-    }
-    if (d < 0.45) break
-    for (const [dx, dz] of [
-      [1, 0],
-      [0, 1],
-      [-1, 0],
-      [0, -1],
-    ]) {
-      const x = a.x + dx,
-        z = a.z + dz,
-        k = key(x, z)
-      if (seen.has(k)) continue
-      seen.add(k)
-      if (clear(pt(x * step, z * step))) {
-        q.push(pt(x, z))
-        from.push(i)
+// Both floors are static. Rasterize the same walk rectangles as clear() once,
+// keeping one solid border so a four-neighbour search cannot wrap across rows.
+const gridWidth = 208,
+  gridRows = 432,
+  gridSize = gridWidth * gridRows
+const gridKey = (p: Pos) => (round(p.z * 2) + 310) * gridWidth + round(p.x * 2) + 104
+const gridPoint = (i: number) => pt(((i % gridWidth) - 104) / 2, (Math.floor(i / gridWidth) - 310) / 2)
+const cellFree = new Uint8Array(gridSize)
+const visits = new Uint32Array(gridSize),
+  previous = new Int32Array(gridSize),
+  queue = new Int32Array(gridSize)
+let generation = 0
+function rasterize(objects: Rect[], padding: number, open: boolean) {
+  for (const b of objects) {
+    // Test with the exact same strict/inclusive comparisons as the movement code.
+    const w = b.w / 2 + padding,
+      d = b.d / 2 + padding
+    for (let z = Math.floor((b.z - d) * 2); z <= Math.ceil((b.z + d) * 2); z++) {
+      const dz = abs(z / 2 - b.z)
+      if (open ? dz > d : dz >= d) continue
+      const row = (z + 310) * gridWidth + 104
+      for (let x = Math.floor((b.x - w) * 2); x <= Math.ceil((b.x + w) * 2); x++) {
+        const dx = abs(x / 2 - b.x)
+        if (open ? dx <= w : dx < w) cellFree[row + x] = Number(open)
       }
     }
   }
-  // Skip intermediate straight sections so the responder can keep walking at corners.
+}
+rasterize(hall, 0, true)
+rasterize(decks, -0.29, true)
+rasterize(walls, 0.29, false)
+rasterize(downstairs, 0.29, false)
+const offsets = [1, -1, gridWidth, -gridWidth]
+export function walkCell(p: Pos) {
+  return !!cellFree[gridKey(p)]
+}
+export function routeTo(start: Pos, end: Pos) {
+  if (line(start, end, 0.29)) return [pt(end.x, end.z)]
+  const root = gridKey(start)
+  if (root < 0 || root >= gridSize) return []
+  if (++generation > 0xffffffff) {
+    visits.fill(0)
+    generation = 1
+  }
+  visits[root] = generation
+  previous[root] = -1
+  queue[0] = root
+  let best = root,
+    nearest = Infinity,
+    length = 1
+  for (let cursor = 0; cursor < length; cursor++) {
+    const here = queue[cursor]
+    const dx = ((here % gridWidth) - 104) / 2 - end.x,
+      dz = (Math.floor(here / gridWidth) - 310) / 2 - end.z
+    const ds = dx * dx + dz * dz
+    if (ds < nearest) {
+      best = here
+      nearest = ds
+    }
+    if (ds < 0.45 * 0.45) break
+    for (let j = 0; j < 4; j++) {
+      const next = here + offsets[j]
+      if (!cellFree[next] || visits[next] === generation) continue
+      visits[next] = generation
+      previous[next] = here
+      queue[length++] = next
+    }
+  }
   const path: Pos[] = []
-  for (let i = best; i > 0; i = from[i]) {
-    const a = world(i),
-      b = world(from[i]),
-      p = path.at(-1)
-    if (!p || (p.x - a.x) * (a.z - b.z) !== (p.z - a.z) * (a.x - b.x)) path.push(a)
+  let last = 0
+  for (let i = best; i !== root; i = previous[i]) {
+    const direction = i - previous[i]
+    if (direction !== last) path.push(gridPoint(i))
+    last = direction
   }
   const route = path.reverse()
-  // Keep the first axis-aligned segment when the start is off the grid.
-  if (route.length && clear(world(0)) && !line(start, route[0], 0.29)) route.unshift(world(0))
+  if (route.length && cellFree[root] && !line(start, route[0], 0.29)) route.unshift(gridPoint(root))
   return route
 }
 const person = (p: Pos, role: Person['role'], yaw = 0): Person => ({
@@ -569,6 +599,18 @@ export class Station {
   flash = 0
   route: Pos[] = []
   replan = 0
+  private planned?: Pos
+  private stalled = 0
+  routeMs = 0
+  routeCount = 0
+  private planRoute(start: Pos, target: Pos) {
+    const begin = performance.now()
+    this.route = routeTo(start, target)
+    this.routeMs += performance.now() - begin
+    this.routeCount++
+    this.planned = pt(target.x, target.z)
+    this.stalled = 0
+  }
   onSound: (hz: number, seconds: number) => void = () => {}
   random = Math.random
   announce(s: string, ttl = 2) {
@@ -630,7 +672,7 @@ export class Station {
     this.victim = n
     const desk = dist(n, pt(5.1, -23.37)) < dist(n, pt(14.6, 21)) ? pt(5.1, -23.37) : pt(14.6, 21)
     this.staff = person(desk, 'staff')
-    this.route = routeTo(this.staff, n)
+    this.planRoute(this.staff, n)
     this.announce('駅員が向かっています')
   }
   advance(p: Person, dt: number, speed: number) {
@@ -648,7 +690,9 @@ export class Station {
     const step = min(d, speed * dt)
     p.walk = speed
     slide(p, -sin(p.yaw) * step, -cos(p.yaw) * step)
-    if (dist(p, goal) < 0.001) this.route.shift()
+    const left = dist(p, goal)
+    this.stalled = left >= d - 0.0001 ? this.stalled + dt : 0
+    if (left < 0.001) this.route.shift()
   }
   incident(dt: number) {
     if (!this.staff || !this.victim) return
@@ -674,6 +718,7 @@ export class Station {
         this.player.stair?.entry ?? (lower(this.player) ? this.lastLink!.entry : this.player)
       entries.sort((a, b) => dist(a, target) - dist(b, target))
       this.officer = person(entries[0], 'police')
+      this.planned = undefined
       this.phase = 'pursuit'
       this.staff.phone = false
       this.onSound(710, 0.35)
@@ -725,9 +770,14 @@ export class Station {
           if (!onSteps(o, dx, 0, dt)) slide(o, dx, 0)
           this.replan = 0
         } else {
-          if (this.replan <= 0) {
-            this.route = routeTo(o, target)
-            this.replan = 0.5
+          if (
+            !this.planned ||
+            lower(this.planned) !== lower(target) ||
+            (this.replan <= 0 &&
+              (dist(this.planned, target) > 0.8 || this.stalled > 0.24 || !this.route.length))
+          ) {
+            this.planRoute(o, target)
+            this.replan = 0.25
           }
           this.advance(o, dt, 5.5)
         }

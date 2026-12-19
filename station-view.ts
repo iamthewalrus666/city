@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { panels } from './station-panels'
 import { celPaint, atmosphere, concourseTiles } from './station-light'
 import {
   Station,
@@ -59,8 +60,8 @@ const navy = 0x112446,
   coal = 0x1d2533,
   wood = 0x7b402a
 const box = new T.BoxGeometry(),
-  ball = new T.SphereGeometry(0.5, 12, 8),
-  drum = new T.CylinderGeometry(0.5, 0.5, 1, 20),
+  ball = new T.SphereGeometry(0.5, 8, 6),
+  drum = new T.CylinderGeometry(0.5, 0.5, 1, 14),
   taper = new T.CylinderGeometry(0.1, 0.5, 1, 12)
 function canvas(w: number, h: number, draw: (c: CanvasRenderingContext2D) => void) {
   const a = document.createElement('canvas')
@@ -128,7 +129,7 @@ export function buildStation(scene: T.Scene, sim: Station) {
     layer.add(m)
     return m
   }
-  const plaques = new Map<string, T.Texture>()
+  const surfaces = panels()
   function board(
     text: string,
     en: string,
@@ -141,24 +142,7 @@ export function buildStation(scene: T.Scene, sim: Station) {
     color = '#122846',
     light = '#fffce4',
   ) {
-    const scale = navigator.maxTouchPoints > 0 ? 2 / 3 : 1
-    const id = [text, en, color, light].join('|')
-    const tex =
-      plaques.get(id) ??
-      canvas(Math.round(768 * scale), Math.round(176 * scale), (c) => {
-        c.scale(scale, scale)
-        c.fillStyle = color
-        c.fillRect(0, 0, 768, 176)
-        c.fillStyle = light
-        c.fillRect(10, 160, 748, 4)
-        c.textAlign = 'center'
-        c.font = 'bold 74px "Noto Sans CJK JP",sans-serif'
-        c.fillText(text, 384, 92, 718)
-        c.font = '500 36px sans-serif'
-        c.fillText(en, 384, 141, 716)
-      })
-    plaques.set(id, tex)
-    image(tex, x, y, z, w, h, angle).material.side = T.FrontSide
+    surfaces.sign(layer, text, en, x, y, z, w, h, angle, color, light)
   }
   const halo = canvas(96, 96, (c) => {
     const g = c.createRadialGradient(48, 48, 1, 48, 48, 48)
@@ -179,8 +163,9 @@ export function buildStation(scene: T.Scene, sim: Station) {
     c.fillStyle = g
     c.fillRect(0, 0, 128, 128)
   })
+  const softShadow = new T.MeshBasicMaterial({ map: shade, transparent: true, depthWrite: false })
   function shadow(x: number, z: number, w: number, d: number) {
-    image(shade, x, 0.022, z, w, d, 0, true, true)
+    surfaces.put(layer, softShadow, x, 0.022, z, w, d, 0, true)
   }
   const pavement = canvas(1024, 1024, (c) => {
     for (let x = 0; x < 8; x++)
@@ -224,11 +209,10 @@ export function buildStation(scene: T.Scene, sim: Station) {
       c.fillRect(i, 1, 2, 62)
     }
   })
+  tactile.wrapT = T.RepeatWrapping
+  const paving = new T.MeshBasicMaterial({ map: tactile })
   function strip(x: number, z: number, l: number, across = false) {
-    const tex = tactile.clone()
-    tex.wrapT = T.RepeatWrapping
-    tex.repeat.y = l / 0.4
-    image(tex, x, 0.026, z, 0.38, l, across ? PI / 2 : 0, true)
+    surfaces.put(layer, paving, x, 0.026, z, 0.38, l, across ? PI / 2 : 0, true, 0, 0, 1, l / 0.4)
   }
   strip(0, -19.5, 18.4)
   strip(0.85, -20.75, 1.7, true)
@@ -1263,14 +1247,13 @@ export function buildStation(scene: T.Scene, sim: Station) {
       }
   })
   grey.wrapS = grey.wrapT = T.RepeatWrapping
+  const platformTiles = new T.MeshBasicMaterial({ map: grey })
   for (const [i, b] of decks.entries()) {
     // The bay platforms overlap the cross passage for collision only.
     const trim = i === 3 || i === 8 || i === 9 || i === 10 ? 1.5 : i === 5 ? 2 : 0
     const z = b.z - trim / 2
     const depth = b.d - trim
-    const surface = grey.clone()
-    surface.repeat.set(b.w / 3, depth / 3)
-    image(surface, b.x, 0, z, b.w, depth, 0, true)
+    surfaces.put(layer, platformTiles, b.x, 0, z, b.w, depth, 0, true, 0, 0, b.w / 3, depth / 3)
     part(steel, b.x, -0.53, z, b.w, 1.05, depth)
     if (i >= 6) continue
     // Split the roof slab and the lighting grid around each opening.
@@ -1665,10 +1648,10 @@ export function buildStation(scene: T.Scene, sim: Station) {
     for (const side of [-1, 1]) part(coal, x + side * 1.55, 4.17, -126, 0.035, 1.09, 0.035)
   }
   finishBatches()
-  const shadowMat = new T.MeshBasicMaterial({ map: shade, transparent: true, depthWrite: false })
+  surfaces.finish()
   return {
     shadow() {
-      const m = new T.Mesh(plane, shadowMat)
+      const m = new T.Mesh(plane, softShadow)
       m.rotation.x = -PI / 2
       m.scale.set(1.12, 0.68, 1)
       return m

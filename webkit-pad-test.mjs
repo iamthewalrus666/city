@@ -89,10 +89,15 @@ try {
         circle.push(window.vector())
       }
       emit('touchcancel', contact(0, 0, 89))
-      return { circle, home: window.vector() }
+      const home = window.vector()
+      emit('touchstart', contact(0, 0.4, 91))
+      const dragging = window.vector()
+      window.dispatchEvent(new Event('resize'))
+      return { circle, home, dragging, resized: window.vector() }
     })
     verify(result.circle)
     assert(Math.hypot(...result.home) < 0.01)
+    assert(result.dragging[1] > 0.25 && Math.hypot(...result.resized) < 0.01)
     console.log(
       width,
       height,

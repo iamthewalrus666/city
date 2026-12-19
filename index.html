@@ -8,7 +8,7 @@
     // Branch-based GitHub Pages serves source files directly. Open the bundled game there.
     if (location.hostname.endsWith('.github.io') && /\/(?:index\.html)?$/.test(location.pathname)) {
       const game = new URL('./AstraCity.html' + location.search, location.href)
-      game.searchParams.set('v', '4.0.0')
+      game.searchParams.set('v', '4.1.0')
       location.replace(game.href + location.hash)
     }
   </script>
@@ -370,7 +370,7 @@
           </svg>
         </button>
       </div>
-      <div class="edition">Ver. 4.0.0</div>
+      <div class="edition">Ver. 4.1.0</div>
       <button id="classic">旧版の港町へ　↗</button>
     </section>
     <section id="concourse" hidden>
@@ -386,6 +386,7 @@
         aria-label="案内図"
       ></canvas>
       <button id="plan-floor" aria-controls="plan">↓ 1Fを見る</button>
+      <output id="frame-meter" aria-live="off" hidden></output>
       <div id="report" hidden></div>
       <div id="news" hidden></div>
       <div id="controlsPC">WASD　移動　　ドラッグ　視点　　J　パンチ　　K　キック　　M　案内図</div>
@@ -398,6 +399,15 @@
     <dialog id="station-dialog">
       <h2 id="station-heading">操作方法</h2>
       <p id="directions"></p>
+      <div id="quality-settings">
+        <label>描画モード
+          <select id="frame-target">
+            <option value="60">なめらか　60 FPS</option>
+            <option value="30">省電力　30 FPS</option>
+          </select>
+        </label>
+        <label>パフォーマンス表示<input id="show-meter" type="checkbox" /></label>
+      </div>
       <div id="station-actions">
         <button id="restart">時計台へ戻る</button><button id="select">主人公を選び直す</button>
       </div>

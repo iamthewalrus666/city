@@ -17,7 +17,7 @@ export function bindPad(stick: HTMLElement) {
   function clear() {
     pointer = touch = null
     axisX = axisY = 0
-    knob.style.left = knob.style.top = ''
+    knob.style.transform = ''
     stick.classList.remove('held')
   }
   function move(p: Contact) {
@@ -30,8 +30,8 @@ export function bindPad(stick: HTMLElement) {
     const factor = length > 0 ? strength / length : 0
     axisX = dx * factor
     axisY = -dy * factor
-    knob.style.left = stick.clientWidth / 2 + axisX * radius + 'px'
-    knob.style.top = stick.clientHeight / 2 - axisY * radius + 'px'
+    knob.style.transform =
+      'translate(-50%, -50%) translate3d(' + axisX * radius + 'px,' + -axisY * radius + 'px,0)'
   }
   function start(p: Contact) {
     const r = stick.getBoundingClientRect()
@@ -98,6 +98,7 @@ export function bindPad(stick: HTMLElement) {
   window.addEventListener('blur', clear)
   window.addEventListener('pagehide', clear)
   window.addEventListener('orientationchange', clear)
+  window.addEventListener('resize', clear)
   document.addEventListener('visibilitychange', clear)
   stick.oncontextmenu = (e) => e.preventDefault()
   return {

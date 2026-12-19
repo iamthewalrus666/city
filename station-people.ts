@@ -151,7 +151,8 @@ function figure(role: Role, i: number) {
     add(head, hair, s * 0.173, 0.225, 0.041, 0.091, 0.275, 0.211, shape.lock, 0.12 * s, 0.14)
     if (girl) {
       add(head, high, s * 0.18, 0.195, -0.117, 0.027, 0.089, 0.011, shape.fringe, 0.097 * s)
-      for (const y of [0.194, 0.222]) add(head, gold, -0.156, y, -0.135, 0.087, 0.011, 0.017, cube, 0.44)
+      for (const y of [0.194, 0.222])
+        add(head, gold, -0.156, y, -0.135, 0.087, 0.011, 0.017, cube, 0.44)
     }
   }
   if (female) {
@@ -244,7 +245,19 @@ function figure(role: Role, i: number) {
         -0.11,
       )
     for (const s of [-1, 1]) {
-      add(ribbonRig, 0x98214a, 0.05 * s, -0.042, 0.166, 0.049, 0.297, 0.032, shape.lock, s * 0.28, -0.24)
+      add(
+        ribbonRig,
+        0x98214a,
+        0.05 * s,
+        -0.042,
+        0.166,
+        0.049,
+        0.297,
+        0.032,
+        shape.lock,
+        s * 0.28,
+        -0.24,
+      )
       add(ribbonRig, 0xe55360, 0.055 * s, 0.026, 0.113, 0.145, 0.085, 0.076, oval, s * 0.56)
     }
     add(ribbonRig, gold, 0, 0.01, 0.166, 0.053, 0.059, 0.034)

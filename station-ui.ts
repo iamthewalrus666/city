@@ -1,5 +1,6 @@
 import * as T from 'three'
 import './station.css'
+import { FrameBudget, frameMeter } from './station-performance'
 import { bindPad } from './pad'
 import {
   Station,
@@ -55,6 +56,29 @@ const mobile = navigator.maxTouchPoints > 0 || matchMedia('(pointer:coarse)').ma
 const { cos, sin, min, max, abs, PI } = Math
 type Sound = (frequency: number, seconds?: number) => void
 export function initStation(tone: Sound) {
+  const budget = new FrameBudget()
+  const frameTarget = $('frame-target') as HTMLSelectElement
+  const meterToggle = $('show-meter') as HTMLInputElement
+  const meterLabel = $('frame-meter')
+  const meter = frameMeter(meterLabel)
+  try {
+    if (localStorage.getItem('station.fps') === '30') budget.target = 30
+  } catch {}
+  frameTarget.value = String(budget.target)
+  frameTarget.onchange = () => {
+    budget.target = frameTarget.value === '30' ? 30 : 60
+    budget.reset()
+    meter.reset()
+    try {
+      localStorage.setItem('station.fps', frameTarget.value)
+    } catch {}
+  }
+  meterToggle.checked = new URLSearchParams(location.search).get('stats') === '1'
+  meterLabel.hidden = !meterToggle.checked
+  meterToggle.onchange = () => {
+    meterLabel.hidden = !meterToggle.checked
+    meter.reset()
+  }
   const cover = $('station-title'),
     hud = $('concourse'),
     dialog = $('station-dialog') as HTMLDialogElement
@@ -105,18 +129,23 @@ export function initStation(tone: Sound) {
     const renderer = new T.WebGLRenderer({ canvas, antialias: true })
     const camera = new T.PerspectiveCamera(66, 1, 0.045, 155)
     document.body.prepend(canvas)
-    let quality = 1
     function resize() {
       const w = canvas.clientWidth,
         h = canvas.clientHeight
+      if (!w || !h) return
       renderer.setPixelRatio(
-        min(devicePixelRatio, 1.8, Math.sqrt((mobile ? 1200000 : 2350000) / (w * h))) * quality,
+        min(devicePixelRatio, 1.8, Math.sqrt((mobile ? 1200000 : 2350000) / (w * h))) * budget.quality,
       )
       renderer.setSize(w, h, false)
       camera.aspect = w / h
       camera.updateProjectionMatrix()
     }
-    onresize = resize
+    onresize = () => {
+      release()
+      resize()
+      budget.reset()
+      meter.reset()
+    }
     resize()
     const sim = new Station()
     sim.onSound = tone
@@ -247,31 +276,25 @@ export function initStation(tone: Sound) {
           if (e.type === 'pointerup' && e.pointerType === 'mouse' && moved < 5) sim.strike()
         }
     let last = performance.now(),
-      sample = last,
-      frames = 0,
+      showHero = true,
       lastMap = -1
     const press = (code: string) => Number(keys.has(code))
     let cameraArm = 4
     function frame(now: number) {
       requestAnimationFrame(frame)
-      const dt = max(0, min(0.15, (now - last) / 1000))
-      last = now
-      if (dialog.open || full) {
-        sample = now
-        frames = 0
+      if (dialog.open || full || document.hidden) {
+        budget.reset()
+        last = now
         lastMap = -1
         return
       }
-      if (++frames >= 60) {
-        const rate = (frames * 1000) / (now - sample)
-        const next = rate < 28 ? max(0.6, quality - 0.12) : rate > 54 ? min(1, quality + 0.04) : quality
-        if (next !== quality) {
-          quality = next
-          resize()
-        }
-        frames = 0
-        sample = now
-      }
+      if (!budget.shouldDraw(now)) return
+      const elapsed = now - last
+      last = now
+      const dt = max(0, min(0.15, elapsed / 1000))
+      if (budget.sample(elapsed)) resize()
+      const simStart = meterLabel.hidden ? 0 : performance.now()
+      const routeBefore = sim.routeMs
       sim.camera += dt * 2.25 * (press('ArrowLeft') - press('ArrowRight'))
       for (let step = dt; step > 0; step -= 1 / 60)
         sim.step(
@@ -279,6 +302,7 @@ export function initStation(tone: Sound) {
           press('KeyW') - press('KeyS') + pad.y,
           press('KeyD') - press('KeyA') + pad.x,
         )
+      const simulationMs = simStart ? performance.now() - simStart : 0
       station.update(dt)
       effects()
       // Clip the boom against pillars and walls while keeping the clock in frame.
@@ -312,8 +336,8 @@ export function initStation(tone: Sound) {
       const head = 1.38 + sideView * 0.91
       const at = 1.43 - sideView * 0.42
       const height = (d: number) => center.y + min(4.02, max(0.48, head + d * Math.tan(tilt)))
-      let arm = 0.2
-      for (let d = 0.23; d <= reach; d += 0.11) {
+      let arm = 0.12
+      for (let d = 0.15; d <= reach; d += 0.095) {
         const x = center.x + sin(angle) * d,
           z = center.z + cos(angle) * d
         const y = height(d)
@@ -329,10 +353,14 @@ export function initStation(tone: Sound) {
         } else if (!cameraClear({ x, z: p.z + cos(angle) * d }, y - center.y)) break
         arm = d
       }
-      cameraArm = Math.min(arm, T.MathUtils.damp(cameraArm, arm, 10, dt))
+      cameraArm = Math.min(arm, T.MathUtils.damp(cameraArm, arm, 6.5, dt))
       arm = cameraArm
-      camera.position.set(center.x + sin(angle) * arm, height(arm), center.z + cos(angle) * arm)
-      camera.lookAt(center.x, center.y + at, center.z)
+      // Raise the viewpoint near an obstruction, then ease back out. Use a
+      // small hysteresis band so the player does not flicker in narrow aisles.
+      const nearWall = 1 - T.MathUtils.smoothstep(arm, 0.22, 1.48)
+      const rise = stair ? 0 : nearWall * 0.23
+      camera.position.set(center.x + sin(angle) * arm, height(arm) + rise, center.z + cos(angle) * arm)
+      camera.lookAt(center.x, center.y + at + rise, center.z)
       if (sim.flash > 0) camera.position.y += sin(sim.time * 160) * sim.flash * 0.26
       if (sim.time - lastMap > 0.06 || sim.time < lastMap || lastMap < 0) {
         map(plan, sim, false)
@@ -377,12 +405,26 @@ export function initStation(tone: Sound) {
         caught: '確保',
       }[sim.phase]
       if ($('report').textContent !== report) $('report').textContent = report
-      pose(sim.time, arm > 1.4 || (p.stair !== undefined && arm > 0.62 && sideView > 0.45), camera)
+      const threshold = p.stair && sideView > 0.45 ? 0.62 : 1.18
+      showHero = arm > threshold + (showHero ? -0.1 : 0.1)
+      pose(sim.time, showHero, camera)
       renderer.render(scene, camera)
+      if (!meterLabel.hidden)
+        meter.record(
+          now,
+          elapsed,
+          simulationMs,
+          Math.max(0, sim.routeMs - routeBefore),
+          renderer.info.render.calls,
+          canvas.width,
+          canvas.height,
+          sim.phase === 'pursuit' ? '追跡' : p.stair ? '階段' : lower(p) ? '1F' : '2F',
+        )
     }
     requestAnimationFrame(frame)
   }
 }
+const floorMaps = new Map<boolean, HTMLCanvasElement>()
 function map(canvas: HTMLCanvasElement, sim: Station, full: boolean, floor?: boolean) {
   const c = canvas.getContext('2d')!,
     n = canvas.width,
@@ -396,6 +438,66 @@ function map(canvas: HTMLCanvasElement, sim: Station, full: boolean, floor?: boo
   const scale = n / (full ? 118 : 43)
   c.scale(scale, scale)
   c.translate(full ? 0 : -p.x, full ? (down ? 111 : -5) : -p.z)
+  function dot(a: Pos, color: string, r: number) {
+    c.beginPath()
+    c.arc(a.x, a.z, r, 0, PI * 2)
+    c.fillStyle = color
+    c.fill()
+  }
+  function label(
+    x: number,
+    z: number,
+    str: string,
+    size = 3,
+    color = '#fff0c9',
+    align: CanvasTextAlign = 'left',
+  ) {
+    c.font = 'bold ' + size + 'px sans-serif'
+    c.textAlign = align
+    c.fillStyle = color
+    c.fillText(str, x, z)
+  }
+  if (full) floorDrawing(c, down, true)
+  else {
+    const startZ = down ? -163 : -49
+    let base = floorMaps.get(down)
+    if (!base) {
+      base = document.createElement('canvas')
+      base.width = base.height = 720
+      const ctx = base.getContext('2d')!
+      ctx.scale(6, 6)
+      ctx.translate(60, -startZ)
+      floorDrawing(ctx, down, false)
+      floorMaps.set(down, base)
+    }
+    c.drawImage(base, -60, startZ, 120, 120)
+  }
+  if (!down) for (const a of sim.passengers) dot(a, '#6b795d', 0.42)
+  if (sim.staff && !down) dot(sim.staff, '#ef9331', 0.85)
+  if (sim.officer && lower(mapPoint(sim.officer)) === down) dot(mapPoint(sim.officer), '#e73351', 1)
+  if (full) label(52, down ? -55 : 59, '閉じる ×', 3, '#fff5d1', 'right')
+  if (lower(p) !== down) {
+    label(-49, down ? -145 : -38, '現在地 ' + (down ? '2F' : '1F'), 2.8, '#98d4ff')
+    c.restore()
+    return
+  }
+  c.translate(p.x, p.z)
+  c.rotate(-sim.camera)
+  c.beginPath()
+  c.moveTo(0, -2.2)
+  c.lineTo(1.42, 1.52)
+  c.lineTo(0, 0.95)
+  c.lineTo(-1.42, 1.52)
+  c.closePath()
+  c.fillStyle = '#235cba'
+  c.fill()
+  c.strokeStyle = '#fff'
+  c.lineWidth = 0.28
+  c.stroke()
+  c.restore()
+}
+
+function floorDrawing(c: CanvasRenderingContext2D, down: boolean, full: boolean) {
   function blocks(objects: Rect[], color: string) {
     c.fillStyle = color
     for (const b of objects) c.fillRect(b.x - b.w / 2, b.z - b.d / 2, b.w, b.d)
@@ -453,7 +555,6 @@ function map(canvas: HTMLCanvasElement, sim: Station, full: boolean, floor?: boo
       else c.fillRect(g.x - 0.6, g.z - w / 2, 1.2, w)
     }
     dot({ x: 0, z: 0 }, '#db9626', 1.5)
-    for (const a of sim.passengers) dot(a, '#6b795d', 0.42)
     if (full) {
       label(0, -26, '北改札口', 2.6, '#0b2944', 'center')
       label(-6, 23.4, '南改札口', 2.8, '#0b2944', 'center')
@@ -532,26 +633,4 @@ function map(canvas: HTMLCanvasElement, sim: Station, full: boolean, floor?: boo
       )
     }
   }
-  if (sim.staff && !down) dot(sim.staff, '#ef9331', 0.85)
-  if (sim.officer && lower(mapPoint(sim.officer)) === down) dot(mapPoint(sim.officer), '#e73351', 1)
-  if (full) label(52, down ? -55 : 59, '閉じる ×', 3, '#fff5d1', 'right')
-  if (lower(p) !== down) {
-    label(-49, down ? -145 : -38, '現在地 ' + (down ? '2F' : '1F'), 2.8, '#98d4ff')
-    c.restore()
-    return
-  }
-  c.translate(p.x, p.z)
-  c.rotate(-sim.camera)
-  c.beginPath()
-  c.moveTo(0, -2.2)
-  c.lineTo(1.42, 1.52)
-  c.lineTo(0, 0.95)
-  c.lineTo(-1.42, 1.52)
-  c.closePath()
-  c.fillStyle = '#235cba'
-  c.fill()
-  c.strokeStyle = '#fff'
-  c.lineWidth = 0.28
-  c.stroke()
-  c.restore()
 }
