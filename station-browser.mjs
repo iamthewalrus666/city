@@ -1,0 +1,147 @@
+import { chromium } from 'playwright'
+import { readFileSync } from 'node:fs'
+import assert from 'node:assert/strict'
+const browser = await chromium.launch({
+  executablePath: process.env.CHROME || '/usr/bin/chromium',
+  args: ['--no-sandbox', '--enable-unsafe-swiftshader'],
+})
+try {
+  for (const mobile of [false, true]) {
+    const page = await browser.newPage({
+      viewport: mobile ? { width: 844, height: 390 } : { width: 1120, height: 660 },
+      hasTouch: mobile,
+      isMobile: mobile,
+    })
+    const errors = []
+    page.on('pageerror', (e) => {
+      console.error(e.message)
+      errors.push(e.message)
+    })
+    page.on('console', (m) => {
+      if (m.type() === 'error') console.error(m.text().slice(0, 250))
+    })
+    await page.addInitScript(() => {
+      window.requestAnimationFrame = (f) => (window.nextFrame = f)
+    })
+    await page.route('http://astra.test/', (r) =>
+      r.fulfill({ contentType: 'text/html', body: readFileSync('AstraCity.html') }),
+    )
+    await page.goto('http://astra.test/')
+    await page.evaluate(() => document.fonts.ready)
+    const tap = (id) =>
+      mobile
+        ? page.tap('#' + id, { force: true, timeout: 3000 })
+        : page.click('#' + id, { force: true, timeout: 3000 })
+    const shot = (id) => page.screenshot({ path: '/tmp/st-' + (mobile ? 'm' : 'p') + id + '.png' })
+    const run = (n) =>
+      page.evaluate((n) => {
+        window.t ??= performance.now()
+        while (n--) window.nextFrame((window.t += 150))
+      }, n)
+    await shot('cover')
+    await tap('station-help')
+    assert.ok(await page.isVisible('#station-dialog'))
+    await tap('continue')
+    if (mobile) {
+      await page.setViewportSize({ width: 390, height: 844 })
+      await page.waitForTimeout(200)
+      await shot('vertical')
+      await page.setViewportSize({ width: 844, height: 390 })
+      await page.waitForTimeout(200)
+      await tap('boy')
+      assert.equal(await page.getAttribute('#boy', 'aria-pressed'), 'true')
+    }
+    await tap('play')
+    await run(1)
+    await shot('spawn')
+    assert.match(await page.innerText('#place'), /カリヨン/)
+    await tap('plan')
+    await shot('map')
+    await tap('plan')
+    const keys = async (k, n) => {
+      await page.keyboard.down(k)
+      await run(n)
+      await page.keyboard.up(k)
+    }
+    if (!mobile) {
+      await keys('d', 5)
+      await keys('w', 3)
+      await page.keyboard.press('j')
+    } else {
+      const client = await page.context().newCDPSession(page)
+      const touch = (type, ...touchPoints) =>
+        client.send('Input.dispatchTouchEvent', { type, touchPoints })
+      const r = await page.locator('#pad').boundingBox()
+      const x = r.x + r.width / 2,
+        y = r.y + r.height / 2
+      await page.evaluate(() => {
+        window.dragCount = 0
+        document.querySelector('#pad').addEventListener('pointermove', () => window.dragCount++)
+      })
+      const moved = async (i) =>
+        page.waitForFunction((i) => window.dragCount >= i, i, { polling: 15, timeout: 3000 })
+      await touch('touchStart', { x: x + 8, y: y + 8 })
+      await touch('touchMove', { x: x + 53, y: y + 8 })
+      await moved(1)
+      await run(5)
+      await touch('touchMove', { x: x + 8, y: y - 40 })
+      await moved(2)
+      await run(3)
+      await touch('touchEnd')
+      await tap('punch')
+    }
+    await run(1)
+    await shot('hit')
+    assert.match(await page.innerText('#report'), /駅員が接近中/)
+    await tap('freeze')
+    await tap('restart')
+    await run(1)
+    assert(!(await page.isVisible('#report')))
+    if (!mobile) {
+      await keys('a', 8)
+      await keys('s', 23)
+      assert.match(await page.innerText('#place'), /改札外.*南改札口/)
+      await shot('gate')
+      await keys('w', 6)
+      assert.match(await page.innerText('#place'), /改札内/)
+    } else {
+      for (const [width, height] of [
+        [390, 844],
+        [820, 1180],
+        [1180, 820],
+        [667, 375],
+      ]) {
+        await page.setViewportSize({ width, height })
+        await page.waitForTimeout(150)
+        await run(1)
+        await shot('view' + width)
+        for (const id of ['pad', 'punch', 'turn', 'plan', 'freeze']) {
+          const b = await page.locator('#' + id).boundingBox()
+          assert(b && b.x >= 0 && b.y >= 0 && b.x + b.width <= width && b.y + b.height <= height, id)
+          assert.equal(
+            await page.evaluate(
+              (b) =>
+                document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)?.closest('[id]')?.id,
+              b,
+            ),
+            id,
+          )
+        }
+      }
+    }
+    await tap('freeze')
+    await tap('select')
+    await page.waitForSelector('#station-title', { state: 'visible', timeout: 4000 })
+    await tap('classic')
+    await page.waitForSelector('#home', { state: 'visible', timeout: 4000 })
+    assert.deepEqual(errors, [])
+    console.log(
+      mobile
+        ? 'Touch movement, punch, phone and tablet layouts passed'
+        : 'Desktop punch and south gate round trip passed',
+    )
+    await page.close()
+  }
+} finally {
+  await browser.close()
+}

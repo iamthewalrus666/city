@@ -1,13 +1,13 @@
 {
   "name": "astra-city",
-  "version": "2.0.1",
+  "version": "3.0.0",
   "description": "",
   "scripts": {
-    "test": "npm run sim && node test.mjs && node mobile-test.mjs && node movement-test.mjs",
+    "test": "npm run sim && node station-browser.mjs && node test.mjs && node mobile-test.mjs && node movement-test.mjs",
     "dev": "vite",
     "build": "vite build && node bundle.mjs",
     "check": "tsc",
-    "sim": "node simulation-test.mjs"
+    "sim": "node simulation-test.mjs && node station-test.mjs"
   },
   "keywords": [],
   "author": "",

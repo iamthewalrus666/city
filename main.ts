@@ -56,7 +56,10 @@ $('audio').onclick = () => {
 }
 $('full').onclick = () =>
   document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()
-$('reset').onclick = () => location.reload()
+$('reset').onclick = () => {
+  location.hash = ''
+  location.reload()
+}
 $('help').onclick = () => {
   tone()
   modal.showModal()
@@ -729,4 +732,10 @@ function game(canvas: HTMLCanvasElement) {
     draw()
   }
   requestAnimationFrame(frame)
+}
+
+import { initStation } from './station-ui'
+if (location.hash !== '#classic') {
+  $('home').hidden = true
+  initStation(tone)
 }

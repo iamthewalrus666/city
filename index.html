@@ -3,7 +3,7 @@
   <meta charset="utf-8" /><meta
     name="viewport"
     content="width=device-width, initial-scale=1, viewport-fit=cover"
-  /><title>ASTRA CITY | アストラシティ</title>
+  /><title>西宮北口駅 | ASTRA CITY</title>
   <style>
     * {
       box-sizing: border-box;
@@ -320,6 +320,77 @@
       </div>
       <div id="panel"></div>
       <button id="reset">タイトルへ</button>
+    </dialog>
+    <section id="station-title" hidden>
+      <div class="mark">
+        <svg
+          width="27"
+          height="27"
+          viewBox="0 0 32 32"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.7"
+        >
+          <path d="M16 1 20 12 31 16 20 20 16 31 12 20 1 16 12 12Z" />
+          <circle cx="16" cy="16" r="10" /></svg
+        >ASTRA CITY
+      </div>
+      <div class="topicons">
+        <button id="station-help" aria-label="操作方法">?</button>
+        <button id="station-sound" aria-label="サウンド">
+          <svg width="22" height="22" stroke="currentColor" fill="none" stroke-width="2">
+            <path d="M2 8h4l5-4v14l-5-4H2Z" />
+            <path id="station-waves" d="M15 8q3 3 0 6m3-9q6 6 0 12" />
+          </svg>
+        </button>
+      </div>
+      <div class="cover">
+        <div class="rail">
+          <strong>HK<br />08</strong><span>兵庫県　西宮市</span>
+        </div>
+        <h1>西宮北口駅</h1>
+        <div class="latin">NISHINOMIYA-KITAGUCHI</div>
+        <div class="pick">主人公を選択</div>
+        <div class="portraits">
+          <button id="girl" aria-pressed="true"><i></i>美咲</button>
+          <button id="boy" aria-pressed="false"><i></i>悠斗</button>
+        </div>
+        <button id="play">
+          ゲーム開始
+          <svg width="30" height="16" viewBox="0 0 30 16">
+            <path d="M1 8H28L21 1M28 8L21 15" fill="none" stroke="currentColor" stroke-width="1.8" />
+          </svg>
+        </button>
+      </div>
+      <div class="edition">Ver. 3.0.0</div>
+      <button id="classic">旧版の港町へ　↗</button>
+    </section>
+    <section id="concourse" hidden>
+      <div id="where"><b>西宮北口駅</b><span id="place"></span></div>
+      <button id="freeze" aria-label="一時停止">Ⅱ</button>
+      <canvas
+        id="plan"
+        role="button"
+        tabindex="0"
+        aria-expanded="false"
+        width="210"
+        height="210"
+        aria-label="案内図"
+      ></canvas>
+      <div id="report" hidden></div>
+      <div id="news" hidden></div>
+      <div id="controlsPC">WASD　移動　　ドラッグ　視点　　J　パンチ　　M　案内図</div>
+      <div id="pad"><i></i></div>
+      <button id="punch">パンチ</button>
+      <button id="turn" aria-label="視点を戻す">◎</button>
+    </section>
+    <dialog id="station-dialog">
+      <h2 id="station-heading">操作方法</h2>
+      <p id="directions"></p>
+      <div id="station-actions">
+        <button id="restart">時計台へ戻る</button><button id="select">主人公を選び直す</button>
+      </div>
+      <button id="continue" class="primary">戻る</button>
     </dialog>
     <script type="module" src="/main.ts"></script>
   </body>

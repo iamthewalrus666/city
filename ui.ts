@@ -1,3 +1,4 @@
+import { bindPad } from './pad'
 import {
   Game,
   saveProfile,
@@ -41,17 +42,10 @@ export function interfaceFor(
   const profile = g.profile,
     keys = new Set<string>(),
     held = new Map<string, number>()
-  const stick = $('stick'),
-    knob = stick.querySelector('i')!,
-    panel = $('panel')
+  const panel = $('panel')
+  const pad = bindPad($('stick'))
   let pitch = 0.27,
-    stickId = -1,
-    originX = 0,
-    originY = 0,
-    stickRadius = 0,
     viewId = -1,
-    axisX = 0,
-    axisY = 0,
     lastX = 0,
     lastY = 0,
     drag = 0,
@@ -60,14 +54,9 @@ export function interfaceFor(
   g.onSave = () => {
     saved = saveProfile(profile)
   }
-  function clearStick() {
-    stickId = -1
-    axisX = axisY = 0
-    knob.style.transform = ''
-  }
   function reset() {
     keys.clear()
-    clearStick()
+    pad.clear()
     viewId = -1
     charge = 0
     for (const id of held.keys()) $(id).classList.remove('held')
@@ -196,14 +185,14 @@ export function interfaceFor(
   })
   window.addEventListener('orientationchange', reset)
   const axis = () => ({
-    side: clamp(+keys.has('KeyD') - +keys.has('KeyA') + axisX),
+    side: clamp(+keys.has('KeyD') - +keys.has('KeyA') + pad.x),
     forward: held.has('brake')
       ? g.ride && g.ride.speed > 0.8
         ? -1
         : 0
       : held.has('gas')
         ? 1
-        : clamp(+keys.has('KeyW') - +keys.has('KeyS') + axisY),
+        : clamp(+keys.has('KeyW') - +keys.has('KeyS') + pad.y),
     drift: held.has('drift') || keys.has('ShiftLeft') || keys.has('ShiftRight'),
   })
   function act(id: string) {
@@ -248,40 +237,6 @@ export function interfaceFor(
     keys.delete(e.code)
     if (e.code === 'KeyJ') releaseAttack()
   }
-  function moveStick(e: PointerEvent) {
-    if (e.pointerId !== stickId) return
-    const x = e.clientX - originX,
-      y = e.clientY - originY
-    const distance = Math.hypot(x, y)
-    // A single radial dead zone keeps the angle intact, even with a small drag.
-    const dead = stickRadius * 0.09
-    const strength = Math.min(1, Math.max(0, (distance - dead) / (stickRadius - dead)))
-    const scale = distance > 0 ? strength / distance : 0
-    axisX = x * scale
-    axisY = -y * scale
-    knob.style.transform = `translate(${axisX * stickRadius}px, ${-axisY * stickRadius}px)`
-  }
-  stick.onpointerdown = (e) => {
-    if (stickId !== -1) return
-    const r = stick.getBoundingClientRect()
-    const cx = r.left + r.width / 2,
-      cy = r.top + r.height / 2
-    stickRadius = r.width * 0.29
-    // Thumb starts on the pad are neutral. Pressing the outer ring still moves immediately.
-    const onPad = Math.hypot(e.clientX - cx, e.clientY - cy) <= r.width * 0.25
-    originX = onPad ? e.clientX : cx
-    originY = onPad ? e.clientY : cy
-    stickId = e.pointerId
-    stick.setPointerCapture(stickId)
-    moveStick(e)
-  }
-  stick.onpointermove = moveStick
-  stick.onlostpointercapture =
-    stick.onpointercancel =
-    stick.onpointerup =
-      (e) => {
-        if (stickId === e.pointerId) clearStick()
-      }
   for (const b of document.querySelectorAll<HTMLButtonElement>('#actions button')) {
     const id = b.id
     b.onpointerdown = (e) => {

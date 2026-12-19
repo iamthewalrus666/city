@@ -9,7 +9,7 @@ let html = read('dist/index.html', 'utf8')
   )
   .replace(/<link .*?href="(.*?)">/, (_, path) => '<style>' + read('dist' + path, 'utf8') + '</style>')
   .replace(
-    /url\(["']?\/(port.webp|assets\/cinzel[^)"']+)["']?\)/g,
+    /url\(["']?\/(platform.webp|port.webp|assets\/cinzel[^)"']+)["']?\)/g,
     (_, path) =>
       'url(data:' +
       (path.endsWith('webp') ? 'image/webp' : 'font/' + path.split('.').pop()) +

@@ -26,7 +26,7 @@ export async function verify(mobile) {
     await page.addInitScript(() => {
       window.requestAnimationFrame = (f) => (window.nextFrame = f)
     })
-    await page.goto('http://astra.test/')
+    await page.goto('http://astra.test/#classic')
     const tap = async (sel) => {
       const el = page.locator(sel)
       await el.evaluate((e) => e.scrollIntoView({ block: 'nearest' }))
