@@ -4,6 +4,12 @@
     name="viewport"
     content="width=device-width, initial-scale=1, viewport-fit=cover"
   /><title>西宮北口駅 | ASTRA CITY</title>
+  <script>
+    // Branch-based GitHub Pages serves source files directly. Open the bundled game there.
+    if (location.hostname.endsWith('.github.io') && /\/(?:index\.html)?$/.test(location.pathname)) {
+      location.replace('./AstraCity.html' + location.search + location.hash)
+    }
+  </script>
   <style>
     * {
       box-sizing: border-box;
