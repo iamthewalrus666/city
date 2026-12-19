@@ -1,0 +1,11 @@
+node_modules/
+dist/
+*.zip
+*.log
+.env
+.env.*
+.DS_Store
+generated_images/
+scratch/
+shared/
+library-files/
