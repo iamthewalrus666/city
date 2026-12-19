@@ -94,6 +94,48 @@ export const fringe = rings(
   ],
   9,
 )
+// Clip a tapered glint out of the lock's own triangles. Coordinates are in the
+// mesh's local space, including its scale, so the tip can rotate independently.
+function hairGlint(source: T.BufferGeometry, side: 1 | -1, height: number) {
+  const points = source.getAttribute('position')
+  const index = source.getIndex()!
+  const xyz: number[] = []
+  const plane = (p: T.Vector3) => p.y - height - 0.045 * p.x
+  const cuts = [
+    (p: T.Vector3) => side * p.z - 0.14,
+    (p: T.Vector3) => 0.024 + 0.073 * p.x - plane(p),
+    (p: T.Vector3) => 0.024 - 0.073 * p.x - plane(p),
+    (p: T.Vector3) => 0.02 + 0.059 * p.x + plane(p),
+    (p: T.Vector3) => 0.02 - 0.059 * p.x + plane(p),
+  ]
+  for (let i = 0; i < index.count; i += 3) {
+    let polygon = [0, 1, 2].map((n) =>
+      new T.Vector3().fromBufferAttribute(points, index.getX(i + n)),
+    )
+    for (const distance of cuts) {
+      if (!polygon.length) break
+      const inside: T.Vector3[] = []
+      let a = polygon[polygon.length - 1]
+      for (const b of polygon) {
+        const u = distance(a),
+          v = distance(b)
+        if (u > 0 !== v > 0) inside.push(a.clone().lerp(b, u / (u - v)))
+        if (v > 0) inside.push(b)
+        a = b
+      }
+      polygon = inside
+    }
+    for (let k = 2; k < polygon.length; k++)
+      for (const p of [polygon[0], polygon[k - 1], polygon[k]])
+        xyz.push(p.x, p.y, p.z + side * 0.004)
+  }
+  const mark = new T.BufferGeometry()
+  mark.setAttribute('position', new T.Float32BufferAttribute(xyz, 3))
+  mark.computeVertexNormals()
+  return mark
+}
+export const lockGlint = hairGlint(lock, 1, 0.177)
+export const fringeGlint = hairGlint(fringe, -1, 0.041)
 export const pleat = rings(
   [
     [-0.34, 0.057, 0.019, 0.204],

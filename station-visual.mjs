@@ -1,0 +1,129 @@
+// Fixed views for comparing the same pose, lighting and sign contrast across builds.
+// Instrument the test copy in memory only. No camera controls are added to the game.
+import assert from 'node:assert/strict'
+import { mkdirSync, readFileSync } from 'node:fs'
+import { chromium } from 'playwright'
+
+const folder = process.env.SHOTS || 'scratch/views'
+mkdirSync(folder, { recursive: true })
+const raw = readFileSync(process.env.GAME_HTML || 'AstraCity.html', 'utf8')
+const renderer = [...raw.matchAll(/([\w$]+)\.setPixelRatio\(/g)].at(-1)?.[1]
+assert(renderer)
+const html = raw.replace(
+  /;([\w$]+)\.onSound=/,
+  ';window.game=$1;window.draw=' + renderer + ';$1.onSound=',
+)
+assert.notEqual(html, raw)
+const browser = await chromium.launch({
+  executablePath: process.env.CHROME || '/usr/bin/chromium',
+  args: ['--no-sandbox', '--enable-unsafe-swiftshader'],
+})
+try {
+  for (const hero of ['girl', 'boy']) {
+    const page = await browser.newPage({ viewport: { width: 960, height: 640 } })
+    const errors = []
+    page.on('pageerror', (e) => errors.push(e.message))
+    page.on('console', (m) => {
+      if (m.type() === 'error') errors.push(m.text())
+    })
+    await page.addInitScript(() => (window.requestAnimationFrame = (f) => (window.frame = f)))
+    await page.route('http://astra.test/', (r) =>
+      r.fulfill({ contentType: 'text/html', body: html }),
+    )
+    await page.goto('http://astra.test/')
+    await page.click('#' + hero, { force: true })
+    await page.click('#play', { force: true })
+    await page.evaluate(() => {
+      const r = window.draw
+      const render = r.render.bind(r)
+      r.render = (scene, camera) => {
+        const { angle, height, distance, aim, floor, x, z } = window.view
+        if (distance) {
+          camera.position.set(
+            x + Math.sin(angle) * distance,
+            height + floor,
+            z + Math.cos(angle) * distance,
+          )
+          camera.lookAt(x, aim + floor, z)
+        }
+        render(scene, camera)
+      }
+      window.game.onSound = () => {}
+      window.t = performance.now() + 200
+    })
+    async function shot(name, options = {}) {
+      const info = await page.evaluate((opts) => {
+        const {
+          x = 0,
+          z = 6.25,
+          angle = 0,
+          time = 2,
+          move = 0,
+          height = 1.53,
+          aim = 1.47,
+          distance,
+          heading = 0,
+          yaw = 0,
+          kick = 0,
+        } = opts
+        const s = window.game
+        s.reset()
+        let seed = 1846
+        s.random = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+        s.camera = heading
+        Object.assign(s.player, { x, z, yaw })
+        s.time = time
+        for (let i = 0; i < move; i++) s.step(1 / 60, 1, 0)
+        if (kick) {
+          s.startKick()
+          for (let i = 0; i < kick; i++) s.step(1 / 60, 0, 0)
+        }
+        window.view = {
+          x: s.player.x,
+          z: s.player.z + (z < -60 ? 95.7 : 0),
+          floor: z < -60 ? -5.36 : 0,
+          distance,
+          angle,
+          height,
+          aim,
+        }
+        if (move)
+          document.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW', bubbles: true }))
+        window.frame((window.t += 1000 / 60))
+        if (move)
+          document.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyW', bubbles: true }))
+        const { calls, triangles } = window.draw.info.render
+        return { calls, triangles, speed: s.player.walk }
+      }, options)
+      if (options.move) assert(info.speed > 0)
+      await page.screenshot({ path: folder + '/' + hero + '-' + name + '.png' })
+      console.log(hero, name, info.calls, info.triangles)
+    }
+    await shot('clock')
+    for (const [view, angle] of [
+      ['front', Math.PI],
+      ['side', Math.PI / 2],
+      ['back', 0],
+    ]) {
+      await shot(view, { angle, distance: 0.82, time: 3 })
+      await shot(view + '-run', { angle, distance: 0.88, move: 13, time: 5 })
+    }
+    await shot('kick', {
+      angle: Math.PI / 2,
+      height: 1,
+      aim: 0.92,
+      distance: 1.75,
+      kick: 15,
+      time: 7,
+    })
+    if (hero === 'girl') {
+      await shot('platform', { x: 0, z: -93.4, time: 9 })
+      await shot('street', { x: -25, z: -129, heading: Math.PI / 2, yaw: Math.PI / 2, time: 11 })
+    }
+    await shot('stairs', { x: -8, z: 3.65, heading: Math.PI / 2, move: 65, time: 13 })
+    assert.deepEqual(errors, [])
+    await page.close()
+  }
+} finally {
+  await browser.close()
+}

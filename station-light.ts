@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { pillars, shops, planters, seats, links, offices } from './station'
+import { pillars, shops, planters, seats, links, offices } from './station.ts'
 
 // One lighting pass on mobile. Use world space so the sun and cool bounce
 // light stay put when the player turns or a train passes.

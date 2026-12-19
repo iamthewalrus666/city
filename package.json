@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "vite build && node bundle.mjs",
     "check": "tsc",
-    "sim": "node simulation-test.mjs && node station-test.mjs && node station-performance-test.mjs && node station-routes-test.mjs",
+    "sim": "node simulation-test.mjs && node station-test.mjs && node station-performance-test.mjs && node station-routes-test.mjs && node station-people-test.mjs",
+    "views": "node station-visual.mjs",
     "benchmark": "node station-benchmark.mjs",
     "profile": "node station-profile.mjs"
   },

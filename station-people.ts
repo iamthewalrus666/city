@@ -1,7 +1,7 @@
 import * as T from 'three'
-import * as shape from './station-shapes'
-import { celPaint } from './station-light'
-import { type Person, type Station, worldPoint, kickDuration } from './station'
+import * as shape from './station-shapes.ts'
+import { celPaint } from './station-light.ts'
+import { type Person, type Station, worldPoint, kickDuration } from './station.ts'
 const { sin, cos, PI } = Math
 const cube = new T.BoxGeometry(),
   oval = new T.SphereGeometry(0.5, 14, 10),
@@ -19,7 +19,7 @@ const group = (parent: T.Object3D, x = 0, y = 0, z = 0) => {
   return g
 }
 type Role = Person['role'] | 'girl' | 'boy'
-function figure(role: Role, i: number) {
+export function figure(role: Role, i: number) {
   const root = new T.Group(),
     hips = group(root, 0, 0.85),
     chest = group(hips),
@@ -48,7 +48,7 @@ function figure(role: Role, i: number) {
   const bag = girl ? 0x8c4431 : 0x262b3e
   const pieces: { p: T.Mesh; c: T.Color }[] = []
   function add(
-    parent: T.Group,
+    parent: T.Object3D,
     color: number,
     x: number,
     y: number,
@@ -73,12 +73,16 @@ function figure(role: Role, i: number) {
   add(head, skinTone, 0, 0, 0, 1, 1, 1, shape.face)
   const amber = girl ? 0xb94b24 : student ? 0x245b88 : 0x6d4943
   const gleam = girl ? 0xffc15e : student ? 0x5de7f3 : 0xe9a677
-  const high = girl ? 0xe38c59 : student ? 0x527ca8 : 0xa97052
+  const high = girl ? 0xf18b70 : student ? 0x679ac8 : 0xa97052
   const low = girl ? 0x582039 : student ? 0x121832 : hair
   const eyes: T.Group[] = []
   const hairRig = group(head, 0, 0.221, 0.1)
   const ribbonRig = group(head, 0.149, 0.178, 0.124)
   const locks: T.Mesh[] = []
+  function glint(lock: T.Mesh) {
+    const geometry = lock.geometry === shape.fringe ? shape.fringeGlint : shape.lockGlint
+    add(lock, high, 0, 0, 0, 1, 1, 1, geometry)
+  }
   // A flattened lower face, swept bangs and iris/eyelash layers.
   for (const s of [-1, 1]) {
     add(head, skinTone, 0.164 * s, 0.095, -0.012, 0.055, 0.087, 0.045)
@@ -107,7 +111,7 @@ function figure(role: Role, i: number) {
     const y = 0.257 + 0.013 * cos(j * 2.1)
     const width = 0.089 + cos(j) * 0.014
     // A diagonal part and overlapping tapered locks following the forehead.
-    add(
+    const bang = add(
       head,
       j % 3 === 0 ? low : hair,
       0.174 * sin(a),
@@ -120,22 +124,10 @@ function figure(role: Role, i: number) {
       0.26 + 0.38 * a,
       -0.28,
     )
-    if (student)
-      add(
-        head,
-        high,
-        0.175 * sin(a),
-        y + 0.019,
-        -0.209 * cos(a),
-        width * 0.32,
-        0.014,
-        0.009,
-        oval,
-        -0.3 + 0.12 * j,
-      )
+    if (student) glint(bang)
   }
   for (const s of [-1, 1]) {
-    add(
+    const sideLock = add(
       head,
       hair,
       s * 0.163,
@@ -149,8 +141,8 @@ function figure(role: Role, i: number) {
       -0.08,
     )
     add(head, hair, s * 0.173, 0.225, 0.041, 0.091, 0.275, 0.211, shape.lock, 0.12 * s, 0.14)
-    if (girl) {
-      add(head, high, s * 0.18, 0.195, -0.117, 0.027, 0.089, 0.011, shape.fringe, 0.097 * s)
+    if (student) glint(sideLock)
+    if (girl && s < 0) {
       for (const y of [0.194, 0.222])
         add(head, gold, -0.156, y, -0.135, 0.087, 0.011, 0.017, cube, 0.44)
     }
@@ -173,18 +165,7 @@ function figure(role: Role, i: number) {
         -0.13,
       )
       locks.push(item)
-      add(
-        hairRig,
-        high,
-        0.158 * a,
-        0.011 - 0.04 * a * a,
-        0.149 - 0.103 * a * a,
-        0.049,
-        0.012 + 0.01 * cos(j * 0.74),
-        0.024,
-        oval,
-        -a * 0.32,
-      )
+      glint(item)
     }
   } else if (!official) {
     for (let j = -4; j <= 4; j++) {
@@ -202,7 +183,7 @@ function figure(role: Role, i: number) {
         PI - 0.84 * a + 0.2,
         -0.38,
       )
-      add(
+      const back = add(
         head,
         j % 2 ? hair : low,
         0.14 * a,
@@ -215,8 +196,7 @@ function figure(role: Role, i: number) {
         0.18 * a,
         -0.06,
       )
-      if (student)
-        add(head, high, 0.142 * a, 0.244, 0.205 - 0.06 * a * a, 0.067, 0.017, 0.016, oval, 0.19)
+      if (student) glint(back)
     }
   }
   if (student) {
