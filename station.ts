@@ -549,7 +549,8 @@ export const walkGrid = {
 export function walkCell(p: Pos) {
   return !!cellFree[gridKey(p)]
 }
-function inPath(start: Pos, end: Pos, n: Person) {
+type Obstacle = Pos & { role?: Person['role'] }
+function inPath(start: Pos, end: Pos, n: Obstacle) {
   if (n === end) return false
   const x = end.x - start.x,
     z = end.z - start.z
@@ -558,7 +559,7 @@ function inPath(start: Pos, end: Pos, n: Person) {
   const t = max(0, min(1, (a * x + b * z) / (x * x + z * z || 1)))
   return Math.hypot(a - t * x, b - t * z) < (n.role === 'seat' ? 0.82 : 0.71)
 }
-export function routeTo(start: Pos, end: Pos, people?: Person[]) {
+export function routeTo(start: Pos, end: Pos, people?: Obstacle[]) {
   if (line(start, end, 0.29) && !people?.some((n) => inPath(start, end, n)))
     return [pt(end.x, end.z)]
   const root = gridKey(start)
@@ -657,8 +658,9 @@ export class Station {
   punch = 0
   kick = 0
   kickTarget?: Person
-  impact?: Pos
+  impact?: ReturnType<typeof worldPoint>
   impactTime = 0
+  arrestTime = 0
   stride = 0
   inside = true
   crossings = 0
@@ -674,7 +676,12 @@ export class Station {
   routeCount = 0
   private planRoute(start: Pos, target: Pos) {
     const begin = performance.now()
-    this.route = routeTo(start, target, lower(start) ? undefined : this.passengers)
+    // Leave room to face the player while reporting next to the victim.
+    // A blocked aisle must not prevent a responder from reaching the scene.
+    const avoidPlayer =
+      start === this.staff && !this.player.stair && !lower(this.player) && this.stalled <= 0.24
+    const crowd = avoidPlayer ? [...this.passengers, this.player] : this.passengers
+    this.route = routeTo(start, target, lower(start) ? undefined : crowd)
     this.routeMs += performance.now() - begin
     this.routeCount++
     this.planned = pt(target.x, target.z)
@@ -709,11 +716,24 @@ export class Station {
     const { onSound, random } = this
     Object.assign(this, new Station(), { onSound, random })
   }
-  target(range: number) {
+  private canHit(n: Person, range: number) {
     const p = this.player
-    if (p.stair || lower(p)) return
+    if (dist(p, n) >= range || inCoach(p)) return false
+    if (p.stair || n.stair) {
+      // Floors overlap in plan view. Only the same flight has a clear reach.
+      if (p.stair !== n.stair) return false
+      const dy = worldPoint(p).y - worldPoint(n).y
+      return Math.hypot(p.x - n.x, dy, p.z - n.z) < range
+    }
+    return lower(p) === lower(n) && line(p, n, 0.04)
+  }
+  target(range: number) {
+    // Responders often stand next to the original passenger.
+    if (this.officer && this.canHit(this.officer, range)) return this.officer
+    if (this.staff && this.canHit(this.staff, range)) return this.staff
+    const p = this.player
     return this.passengers
-      .filter((n) => dist(n, p) < range && line(p, n, 0.04))
+      .filter((n) => this.canHit(n, range))
       .sort((a, b) => dist(a, p) - dist(b, p))[0]
   }
   startKick() {
@@ -732,12 +752,21 @@ export class Station {
   }
   private hit(n: Person, leg: boolean) {
     this.player.yaw = atan2(this.player.x - n.x, this.player.z - n.z)
-    n.hit = leg ? 1.9 : 1.6
+    const responder = n === this.staff || n === this.officer
+    n.hit = responder ? (leg ? 1.05 : 0.75) : leg ? 1.9 : 1.6
     n.phone = false
-    this.impact = pt(n.x, n.z)
+    this.impact = worldPoint(n)
+    this.impact.y += n.role === 'seat' ? 1.05 : 1.24
     this.impactTime = 0.19
     this.flash = leg ? 0.17 : 0.12
     this.onSound(leg ? 72 : 92, 0.13)
+    if (responder) {
+      n.walk = 0
+      n.yaw = atan2(n.x - this.player.x, n.z - this.player.z)
+      if (n === this.officer) this.arrestTime = 0
+      this.announce(n === this.officer ? '警察官がひるんだ' : '駅員がひるんだ', n.hit)
+      return
+    }
     if (this.phase !== 'calm') return
     this.phase = 'responding'
     this.victim = n
@@ -780,8 +809,11 @@ export class Station {
   }
   incident(dt: number) {
     if (!this.staff || !this.victim) return
+    this.staff.hit = max(0, this.staff.hit - dt)
+    this.staff.phone = !this.staff.hit && (this.phase === 'reporting' || this.phase === 'called')
     this.timer -= dt
     if (this.phase === 'responding') {
+      if (this.staff.hit > 0) return
       if (this.stalled > 0.24) this.planRoute(this.staff, this.victim)
       this.advance(this.staff, dt, 3.8)
       if (dist(this.staff, this.victim) < 1.6 && line(this.staff, this.victim, 0.04)) {
@@ -812,11 +844,16 @@ export class Station {
     } else if (this.phase === 'pursuit' && this.officer) {
       const o = this.officer,
         p = this.player
+      o.hit = max(0, o.hit - dt)
+      if (o.hit > 0) return
       this.replan -= dt
       const targetLine = p.stair?.line ?? zone(p)
       const current = zone(o)
-      // On a flight the officer can turn around if the player doubles back.
-      if (o.stair) {
+      if (this.arrestTime > 0 && this.canHit(o, 1.03)) {
+        o.walk = 0
+        o.yaw = atan2(o.x - p.x, o.z - p.z)
+      } else if (o.stair) {
+        // On a flight the officer can turn around if the player doubles back.
         const l = o.stair
         const direction =
           p.stair === l ? Math.sign(p.x - o.x) : targetLine === l.line ? -l.dir : l.dir
@@ -873,11 +910,13 @@ export class Station {
       const a = worldPoint(o),
         b = worldPoint(p)
       const near = Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) < 1.2
-      if (
+      const touching =
         near &&
         !inCoach(p) &&
         (p.stair || o.stair ? !p.stair || !o.stair || p.stair === o.stair : line(o, p, 0.08))
-      ) {
+      // Give the player time to react and let an ongoing kick reach contact.
+      this.arrestTime = touching ? this.arrestTime + dt : 0
+      if (this.arrestTime >= 0.32 && this.kickTarget !== o) {
         this.phase = 'caught'
         this.timer = 3
         this.officer.walk = this.player.walk = 0
@@ -906,11 +945,21 @@ export class Station {
       before > kickDuration - kickContact &&
       this.kick <= kickDuration - kickContact
     ) {
-      const n = this.kickTarget
+      let n = this.kickTarget
       this.kickTarget = undefined
       this.onSound(348, 0.09)
-      if (n && !this.player.stair && dist(n, this.player) < 1.76 && line(this.player, n, 0.04))
-        this.hit(n, true)
+      // A responder can run into an otherwise empty kick during windup.
+      // Don't spin around to hit someone approaching from behind.
+      if (!n) {
+        const p = this.player
+        n = [this.officer, this.staff].find(
+          (r) =>
+            r &&
+            this.canHit(r, 1.76) &&
+            (p.x - r.x) * sin(p.yaw) + (p.z - r.z) * cos(p.yaw) > 0.6 * dist(p, r),
+        )
+      }
+      if (n && this.canHit(n, 1.76)) this.hit(n, true)
     }
     if (this.phase === 'caught') {
       this.incident(dt)

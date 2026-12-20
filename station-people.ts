@@ -378,7 +378,7 @@ export function figure(role: Role, i: number) {
       const chamber = smooth(0, 0.15, kt) * (1 - smooth(0.38, kickDuration, kt))
       const extend = smooth(0.14, kickContact, kt) * (1 - smooth(0.31, 0.48, kt))
       const jab = smooth(0.0, 0.12, 0.38 - punch) * (1 - smooth(0.15, 0.38, 0.38 - punch))
-      const hurt = smooth(0.2, 1.5, hit)
+      const hurt = official ? smooth(0, 0.55, hit) : smooth(0.2, 1.5, hit)
       const plantKick = smooth(0, 0.08, kt) * (1 - smooth(kickDuration - 0.12, kickDuration, kt))
       const action = Math.max(jab, plantKick)
       const snap = t < last || t - last > 0.28

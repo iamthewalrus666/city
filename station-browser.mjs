@@ -37,9 +37,7 @@ try {
     await page.goto('http://astra.test/')
     await page.evaluate(() => document.fonts.ready)
     const tap = (id) =>
-      mobile
-        ? page.tap('#' + id, { force: true, timeout: 3000 })
-        : page.click('#' + id, { force: true, timeout: 3000 })
+      mobile ? page.tap('#' + id, { force: true }) : page.click('#' + id, { force: true })
     const shot = (id) => page.screenshot({ path: '/tmp/st-' + (mobile ? 'm' : 'p') + id + '.png' })
     const run = async (frames) => {
       for (let remaining = frames; remaining > 0; remaining -= 5) {
@@ -112,6 +110,41 @@ try {
     await run(1)
     await shot('hit')
     assert.match(await page.innerText('#report'), /駅員が接近中/)
+    // Follow the same incident through the on-screen prompts. An entire
+    // capture window can elapse if we advance several frames unconditionally.
+    const waitForReport = async (label) => {
+      for (let i = 0; i < 60; i++) {
+        const found = await page.evaluate((text) => {
+          const report = document.getElementById('report')
+          for (let n = 0; n < 5; n++) {
+            window.nextFrame((window.t += 150))
+            if (!report.hidden && report.textContent === text) return true
+          }
+          return false
+        }, label)
+        if (found) return
+      }
+      assert.fail('Waiting for ' + label + ', got ' + (await page.innerText('#report')))
+    }
+    const attack = async (who, leg) => {
+      if (mobile) await tap(leg ? 'kick' : 'punch')
+      else await page.keyboard.press(leg ? 'k' : 'j')
+      await run(leg ? 2 : 1)
+      assert.equal(await page.innerText('#news'), who + 'がひるんだ')
+      assert(await page.isVisible('#news'))
+      await shot(who === '駅員' ? 'staff' : 'officer')
+    }
+    await waitForReport('警察に通報中')
+    await attack('駅員', mobile)
+    await waitForReport('確保寸前！')
+    await attack('警察官', !mobile)
+    assert.equal(await page.innerText('#report'), '警察官が追跡中')
+    await waitForReport('確保')
+    console.log(
+      mobile
+        ? 'Touch staff kick and police punch passed'
+        : 'Keyboard staff punch and police kick passed',
+    )
     await tap('freeze')
     await tap('restart')
     await run(1)

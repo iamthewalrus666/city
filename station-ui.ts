@@ -439,7 +439,7 @@ export function initStation(tone: Sound) {
         responding: '駅員が接近中',
         reporting: '警察に通報中',
         called: '警察到着まで ' + Math.ceil(sim.timer) + ' 秒',
-        pursuit: '警察官が追跡中',
+        pursuit: sim.arrestTime > 0 ? '確保寸前！' : '警察官が追跡中',
         caught: '確保',
       }[sim.phase]
       if ($('report').textContent !== report) $('report').textContent = report

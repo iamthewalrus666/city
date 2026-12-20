@@ -101,6 +101,105 @@ for (let i = 0; i < 12; i++) {
   assert.ok(!sim.staff && !sim.officer && !sim.victim && sim.inside)
 }
 console.log('All 12 passengers trigger staff, reporting, timed police arrival and reset')
+
+// The passenger stays beside both responders. Neither a second incident nor
+// immediate capture should swallow the player's counterattack.
+for (const fps of [30, 60, 120]) {
+  for (const kick of [false, true]) {
+    const sim = world()
+    const frames = (count) => {
+      for (let i = 0; i < count; i++) sim.step(1 / fps, 0, 0)
+    }
+    Object.assign(sim.player, pt(3.225, 4.315))
+    sim.strike()
+    const victim = sim.victim
+    const staff = sim.staff
+    const attack = (who) => {
+      if (kick) {
+        sim.startKick()
+        assert.equal(sim.kickTarget, who)
+        frames(Math.floor(fps * 0.27))
+        assert.equal(who.hit, 0)
+        frames(1)
+      } else sim.strike()
+      assert(who.hit > 0 && !who.phone && who.walk === 0)
+      assert(sim.impactTime > 0 && dist(sim.impact, worldPoint(who)) < 1e-6)
+      assert.equal(sim.impact.y, worldPoint(who).y + 1.24)
+      assert.equal(sim.victim, victim)
+      assert.equal(sim.staff, staff)
+      assert.equal(sim.passengers.length, 12)
+    }
+    until(sim, 'reporting')
+    attack(staff)
+    frames(Math.ceil(1.1 * fps))
+    assert(staff.hit === 0 && staff.phone)
+    until(sim, 'called')
+    until(sim, 'pursuit')
+    const officer = sim.officer
+    for (let i = 0; i < fps * 15 && sim.arrestTime < 0.2; i++) frames(1)
+    assert(sim.arrestTime >= 0.2 && sim.phase === 'pursuit')
+    attack(officer)
+    assert.equal(sim.arrestTime, 0)
+    const start = pt(officer.x, officer.z)
+    for (let i = 0; i < Math.round(fps * 0.65); i++) sim.step(1 / fps, 0, -1)
+    assert.equal(dist(start, officer), 0)
+    assert(sim.phase === 'pursuit' && dist(officer, sim.player) > 1.65)
+    until(sim, 'caught')
+    assert(officer.hit === 0 && dist(start, officer) > 0.3)
+    until(sim, 'calm', 4)
+    assert(!sim.staff && !sim.officer && !sim.arrestTime && !sim.impact)
+  }
+}
+console.log('Staff and police punches, kicks, recovery and capture passed at 30/60/120 Hz')
+
+{
+  const sim = world()
+  Object.assign(sim.player, pt(3, 4))
+  sim.strike()
+  until(sim, 'pursuit')
+  const officer = sim.officer
+  // Opposite sides of a solid divider within punch range.
+  Object.assign(sim.player, pt(-22.5, -24.4))
+  Object.assign(officer, pt(-22.5, -25.6))
+  assert(clear(sim.player) && clear(officer))
+  sim.strike()
+  assert.equal(officer.hit, 0)
+  assert(!sim.target(1.92))
+  // Moving off before contact must cancel the kick.
+  Object.assign(sim.player, pt(0, -89))
+  Object.assign(officer, pt(1, -89))
+  sim.punch = 0
+  sim.startKick()
+  assert.equal(sim.kickTarget, officer)
+  officer.x = 6
+  for (let i = 0; i < 42; i++) sim.step(dt, 0, 0)
+  assert.equal(officer.hit, 0)
+  Object.assign(officer, pt(1, -89))
+  sim.strike()
+  assert(officer.hit > 0)
+  assert.equal(sim.impact.y, -floorHeight + 1.24)
+  assert.equal(sim.impact.z, worldPoint(officer).z)
+  const stair = links.find((l) => l.code === 'F')
+  Object.assign(sim.player, { x: stair.lip - 4, z: stair.top.z, stair })
+  Object.assign(officer, pt(sim.player.x + 0.75, sim.player.z))
+  assert(!sim.target(1.65))
+  officer.stair = stair
+  assert.equal(sim.target(1.65), officer)
+}
+console.log('Attack reach respects dividers, stair levels, kick contact and platform height')
+for (const facing of [true, false]) {
+  const sim = world()
+  Object.assign(sim.player, pt(3, 4))
+  sim.strike()
+  until(sim, 'pursuit')
+  Object.assign(sim.player, pt(0, -89), { yaw: facing ? -Math.PI / 2 : Math.PI / 2 })
+  Object.assign(sim.officer, pt(2.25, -89))
+  sim.startKick()
+  assert.equal(sim.kickTarget, undefined)
+  for (let i = 0; i < 18; i++) sim.step(dt, 0, 0)
+  assert.equal(sim.officer.hit > 0, facing)
+}
+console.log('An approaching officer can run into a kick from the front only')
 for (const gate of gates) {
   const sim = world()
   Object.assign(sim.player, pt(3, 4))

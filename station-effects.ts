@@ -58,11 +58,11 @@ export function actionEffects(scene: T.Scene, sim: Station) {
       }
       xyz.needsUpdate = true
     }
-    burst.visible = !!sim.impact && sim.impactTime > 0
-    if (!burst.visible) return
+    const hit = sim.impact
+    burst.visible = !!hit && sim.impactTime > 0
+    if (!hit || !burst.visible) return
     const a = 1 - sim.impactTime / 0.19
-    const h = sim.victim?.role === 'seat' ? 1.05 : 1.24
-    burst.position.set((pos.x + sim.impact!.x * 4) / 5, h, (pos.z + sim.impact!.z * 4) / 5)
+    burst.position.set((pos.x + hit.x * 4) / 5, hit.y, (pos.z + hit.z * 4) / 5)
     burst.material.opacity = Math.min(1, (1 - a) * 1.8)
     for (let i = 0; i < 12; i++) {
       const angle = (i * PI) / 6 + 0.15
