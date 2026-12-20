@@ -15,6 +15,7 @@ import { bend, foot, plant, thighLength, shinLength } from './station-motion.ts'
 const { sin, cos, PI } = Math
 const cube = new T.BoxGeometry(),
   oval = new T.SphereGeometry(0.5, 14, 10),
+  smallOval = new T.SphereGeometry(0.5, 8, 5),
   tube = new T.CylinderGeometry(0.5, 0.5, 1, 12)
 const ink = 0x141b32,
   navy = 0x253354,
@@ -70,7 +71,8 @@ export function figure(role: Role, i: number) {
     rz = 0,
     rx = 0,
   ) {
-    const p = new T.Mesh(shape, placeholder)
+    const compact = shape === oval && (student ? Math.max(w, h, d) < 0.048 : w < 0.34)
+    const p = new T.Mesh(compact ? smallOval : shape, placeholder)
     p.scale.set(w, h, d)
     p.position.set(x, y, z)
     p.rotation.set(rx, 0, rz)
@@ -356,10 +358,12 @@ export function figure(role: Role, i: number) {
   return {
     root,
     pieces,
+    distant: pieces.filter(({ p }) => Math.max(p.scale.x, p.scale.y, p.scale.z) > 0.055),
     hips,
     ankles,
     feet,
-    pose(n: Person | Station, t: number) {
+    pose(n: Person | Station, t: number, distant = false) {
+      if (distant && t >= last && t - last < 1 / 15) return
       const player = 'player' in n,
         p = player ? n.player : n
       const sitting = role === 'seat',
@@ -514,11 +518,18 @@ export function crowd(scene: T.Scene, sim: Station, hero: 'boy' | 'girl', shadow
     figure('staff', 13),
     figure('police', 14),
   ]
-  const shades = figures.map(() => {
-    const m = shadow()
-    scene.add(m)
-    return m
-  })
+  const stamp = shadow()
+  const shades = new T.InstancedMesh(stamp.geometry, stamp.material, figures.length * 3)
+  shades.instanceMatrix.setUsage(T.DynamicDrawUsage)
+  shades.frustumCulled = false
+  scene.add(shades)
+  function shadeAt(x: number, y: number, z: number, w: number, d: number, angle: number) {
+    stamp.rotation.set(-PI / 2, angle, 0, 'YXZ')
+    stamp.position.set(x, y, z)
+    stamp.scale.set(w, d, 1)
+    stamp.updateMatrix()
+    shades.setMatrixAt(shades.count++, stamp.matrix)
+  }
   const instances = new Map<T.BufferGeometry, T.InstancedMesh>()
   const material = celPaint(true)
   const frustum = new T.Frustum(),
@@ -531,20 +542,43 @@ export function crowd(scene: T.Scene, sim: Station, hero: 'boy' | 'girl', shadow
       projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
     )
     for (const b of instances.values()) b.count = 0
+    shades.count = 0
     const cast = [sim, ...sim.passengers, sim.staff, sim.officer]
     figures.forEach((f, i) => {
       const n = cast[i]
-      shades[i].visible = false
       if (!n || (i === 0 && !showPlayer)) return
       const center = 'player' in n ? n.player : n
       const loc = worldPoint(center)
       if (Math.abs(loc.y - camera.position.y) > 5.1 && !center.stair) return
       bounds.center.set(loc.x, loc.y + 0.92, loc.z)
       if (!frustum.intersectsSphere(bounds)) return
-      shades[i].visible = true
-      f.pose(n, time)
-      shades[i].position.set(loc.x, loc.y + (center.stair ? 0.094 : 0.035), loc.z)
-      for (const { p, c } of f.pieces) {
+      const distanceSq = bounds.center.distanceToSquared(camera.position)
+      const distant =
+        !('player' in n) && i <= sim.passengers.length && distanceSq > 144 && n.hit <= 0
+      f.pose(n, time, distant)
+      // One instanced draw for the soft ambient patch and nearby shoe prints.
+      // On a flight the prints belong to separate treads, never to the ramp.
+      if (!center.stair) shadeAt(loc.x, loc.y + 0.021, loc.z, 1.03, 0.62, 0)
+      if (distanceSq < 81 || center.stair) {
+        const yaw = f.root.rotation.y
+        for (let k = 0; k < 2; k++) {
+          const sole = f.feet[k]
+          const weight = 1 - T.MathUtils.smoothstep(sole.lift, 0.005, 0.23)
+          if (weight <= 0) continue
+          const e = f.ankles[k].matrixWorld.elements
+          const x = e[12] - 0.036 * sin(yaw)
+          const z = e[14] - 0.036 * cos(yaw)
+          shadeAt(
+            x,
+            loc.y + sole.ground + 0.026,
+            z,
+            0.255 * weight,
+            (center.stair ? 0.245 : 0.395) * weight,
+            yaw,
+          )
+        }
+      }
+      for (const { p, c } of distant ? f.distant : f.pieces) {
         if (!p.visible || !p.parent!.visible) continue
         let batch = instances.get(p.geometry)
         if (!batch) {
@@ -559,6 +593,7 @@ export function crowd(scene: T.Scene, sim: Station, hero: 'boy' | 'girl', shadow
         batch.setColorAt(batch.count++, c)
       }
     })
+    shades.instanceMatrix.needsUpdate = true
     for (const b of instances.values()) {
       if (!b.count) continue
       for (const attribute of [b.instanceMatrix, b.instanceColor]) {

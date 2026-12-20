@@ -55,3 +55,22 @@ for (const hero of ['girl', 'boy']) {
   if (hero === 'girl') assert(angles.size > 50, 'back hair must actually sway')
 }
 console.log('Hair surface and parent transforms verified for both heroes over 480 frames')
+
+// A low-detail pose can lag visually, but it must never advance or pause an
+// actor's simulation. Returning to the foreground immediately refreshes it.
+{
+  const model = figure('walk', 0)
+  const sim = new Station()
+  const p = sim.passengers[0]
+  p.wait = 1
+  model.pose(p, sim.time, true)
+  const initial = model.root.position.x
+  p.x += 0.08
+  sim.step(1 / 60, 0, 0)
+  model.pose(p, sim.time, true)
+  assert.equal(model.root.position.x, initial)
+  assert(p.wait < 1)
+  model.pose(p, sim.time)
+  assert.equal(model.root.position.x, p.x)
+  assert(model.distant.length < model.pieces.length)
+}

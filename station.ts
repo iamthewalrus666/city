@@ -545,14 +545,37 @@ export const walkGrid = {
 export function walkCell(p: Pos) {
   return !!cellFree[gridKey(p)]
 }
-export function routeTo(start: Pos, end: Pos) {
-  if (line(start, end, 0.29)) return [pt(end.x, end.z)]
+function inPath(start: Pos, end: Pos, n: Person) {
+  if (n === end) return false
+  const x = end.x - start.x,
+    z = end.z - start.z
+  const a = n.x - start.x,
+    b = n.z - start.z
+  const t = max(0, min(1, (a * x + b * z) / (x * x + z * z || 1)))
+  return Math.hypot(a - t * x, b - t * z) < (n.role === 'seat' ? 0.82 : 0.71)
+}
+export function routeTo(start: Pos, end: Pos, people?: Person[]) {
+  if (line(start, end, 0.29) && !people?.some((n) => inPath(start, end, n)))
+    return [pt(end.x, end.z)]
   const root = gridKey(start)
   if (root < 0 || root >= gridSize) return []
   if (++generation > 0xffffffff) {
     visits.fill(0)
     generation = 1
   }
+  // Only the current responder search sees the passengers. The cached
+  // floor plan, map directions and the next search remain untouched.
+  if (people)
+    for (const n of people) {
+      if (n === end) continue
+      const range = n.role === 'seat' ? 0.82 : 0.71
+      const cx = round(n.x * 2),
+        cz = round(n.z * 2)
+      for (let x = cx - 2; x <= cx + 2; x++)
+        for (let z = cz - 2; z <= cz + 2; z++)
+          if ((x / 2 - n.x) ** 2 + (z / 2 - n.z) ** 2 < range ** 2)
+            visits[(z + 310) * gridWidth + x + 104] = generation
+    }
   visits[root] = generation
   previous[root] = -1
   queue[0] = root
@@ -646,7 +669,7 @@ export class Station {
   routeCount = 0
   private planRoute(start: Pos, target: Pos) {
     const begin = performance.now()
-    this.route = routeTo(start, target)
+    this.route = routeTo(start, target, lower(start) ? undefined : this.passengers)
     this.routeMs += performance.now() - begin
     this.routeCount++
     this.planned = pt(target.x, target.z)
@@ -722,6 +745,7 @@ export class Station {
     const goal = this.route[0]
     if (!goal) {
       p.walk = 0
+      this.stalled += dt
       return
     }
     const d = dist(p, goal)
@@ -730,9 +754,21 @@ export class Station {
       return
     }
     p.yaw = atan2(p.x - goal.x, p.z - goal.z)
-    const step = min(d, speed * dt)
-    p.walk = speed
-    slide(p, -sin(p.yaw) * step, -cos(p.yaw) * step)
+    // A walker can enter an already planned path. Brake before contact
+    // and slide past their shoulder until the next local detour is ready.
+    let factor = 1
+    if (!lower(p))
+      for (const n of this.passengers) {
+        const x = n.x - p.x,
+          z = n.z - p.z
+        if (abs(x) > 1.65 || abs(z) > 1.65 || x * (goal.x - p.x) + z * (goal.z - p.z) <= 0) continue
+        factor = min(factor, max(0.34, Math.hypot(x, z) - 0.53))
+      }
+    const step = min(d, speed * factor * dt)
+    const x = p.x,
+      z = p.z
+    walkInCrowd(p, -sin(p.yaw) * step, -cos(p.yaw) * step, this.passengers)
+    p.walk = Math.hypot(p.x - x, p.z - z) / max(dt, 1e-5)
     const left = dist(p, goal)
     this.stalled = left >= d - 0.0001 ? this.stalled + dt : 0
     if (left < 0.001) this.route.shift()
@@ -741,6 +777,7 @@ export class Station {
     if (!this.staff || !this.victim) return
     this.timer -= dt
     if (this.phase === 'responding') {
+      if (this.stalled > 0.24) this.planRoute(this.staff, this.victim)
       this.advance(this.staff, dt, 3.8)
       if (dist(this.staff, this.victim) < 1.6 && line(this.staff, this.victim, 0.04)) {
         this.staff.yaw = atan2(this.staff.x - this.victim.x, this.staff.z - this.victim.z)
@@ -962,6 +999,8 @@ export class Station {
         const lookAhead = pt(n.x - sin(n.yaw) * 0.32, n.z - cos(n.yaw) * 0.32)
         if (
           dist(lookAhead, p) < 0.69 ||
+          (this.staff && dist(lookAhead, this.staff) < 0.72) ||
+          (this.officer && dist(lookAhead, this.officer) < 0.72) ||
           this.passengers.some((other) => other !== n && dist(lookAhead, other) < 0.62)
         ) {
           n.walk = 0

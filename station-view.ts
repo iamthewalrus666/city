@@ -1681,10 +1681,7 @@ export function buildStation(scene: T.Scene, sim: Station) {
   surfaces.finish()
   return {
     shadow() {
-      const m = new T.Mesh(plane, softShadow)
-      m.rotation.x = -PI / 2
-      m.scale.set(1.12, 0.68, 1)
-      return m
+      return new T.Mesh(plane, softShadow)
     },
     update(dt: number) {
       // The lower platforms are visible through the wells before the player steps in.
