@@ -44,6 +44,14 @@
 - `node station-train-browser.mjs` 在 Chromium 中从标题页选角色并操作，测试脚本控制动画时钟。美咲用键盘走到车内、转动视角，选回钟塔并等候自动下车。悠斗用触控进入、走出、再进入，在门区等待，退回站台后确认关门禁入。两条路线最后都从暂停菜单回到钟塔。
 - 键盘测试让浏览器离线，从内存向 `http://astra.test/AstraCity.html` 返回单文件原始内容。触控测试拦截所有请求，用本地的 `index.html` 和单文件模拟 Pages 入口，验证 `/city/?test=station#station` 跳转至 `/city/AstraCity.html?test=station&v=4.4.0#station`。没有访问或更新线上站点。当前 Chromium 环境对 `file:///workspace/city/AstraCity.html` 返回 `net::ERR_BLOCKED_BY_ADMINISTRATOR`，本地双击打开未获验证。
 
+## 4.4.1 站员和警察的受击判定
+
+在钟塔南侧长椅旁触发事件，等站员走到乘客身边。在「警察に通報中」和「確保寸前！」出现时分别反击。上排为美咲用键盘对站员出拳、对警察踢腿，下排为悠斗用触控对站员踢腿、对警察出拳。截图来自 `station-browser.mjs` 对 4.4.1 单文件的入口测试，使用受控动画时钟。
+
+![两名主角在钟塔旁击中站员和警察的四个画面](./combat.webp)
+
+命中后确认「駅員がひるんだ」或「警察官がひるんだ」可见，并等待追捕恢复和最终被捕。测试使用原有的 12 名乘客，站员和警察由游戏生成。固定步长测试与另外抽测的路线见[进度记录](../progress.md)。
+
 ## 回归与复现
 
 在 Node.js 24.22.3、Chromium 156.0.8078.79、Playwright 的 Linux WebKit 上进行开发版验证。可用 `CHROME` 和 `WEBKIT` 指定相应浏览器可执行文件。起点 4.2 和 4.4 均通过类型检查、构建、对应版本的完整测试及 WebKit 摇杆测试。
