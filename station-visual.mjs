@@ -5,6 +5,7 @@ import { mkdirSync, readFileSync } from 'node:fs'
 import { chromium } from 'playwright'
 
 const folder = process.env.SHOTS || 'scratch/views'
+const checkHair = process.env.CHECK_HAIR === '1'
 mkdirSync(folder, { recursive: true })
 const raw = readFileSync(process.env.GAME_HTML || 'AstraCity.html', 'utf8')
 const renderer = [...raw.matchAll(/([\w$]+)\.setPixelRatio\(/g)].at(-1)?.[1]
@@ -33,7 +34,7 @@ try {
     await page.goto('http://astra.test/')
     await page.click('#' + hero, { force: true })
     await page.click('#play', { force: true })
-    await page.evaluate(() => {
+    await page.evaluate((checkHair) => {
       const r = window.draw
       const render = r.render.bind(r)
       r.render = (scene, camera) => {
@@ -47,11 +48,53 @@ try {
           camera.lookAt(x, aim + floor, z)
         }
         render(scene, camera)
+        if (!checkHair) return
+        // Compare the same frame with and without the vertex attributes.
+        // Restore it before saving the screenshot. The game never advances.
+        const gl = r.getContext()
+        const read = () => {
+          const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight
+          const image = new Uint8Array(w * h * 4)
+          gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, image)
+          return image
+        }
+        const first = read()
+        const marks = []
+        for (const m of scene.children) {
+          const tint = m.geometry?.getAttribute('strandTint')
+          if (!tint) continue
+          for (let j = 0; j < m.count; j++) {
+            const side = tint.getW(j)
+            if (!side) continue
+            marks.push({ tint, j, side })
+            tint.setW(j, 0)
+          }
+          tint.needsUpdate = true
+        }
+        render(scene, camera)
+        const bare = read()
+        for (const { tint, j, side } of marks) {
+          tint.setW(j, side)
+          tint.needsUpdate = true
+        }
+        render(scene, camera)
+        const restored = read()
+        let pixels = 0
+        for (let i = 0; i < first.length; i += 4) {
+          let changed = false
+          for (let c = i; c < i + 3; c++) {
+            if (first[c] !== restored[c]) throw Error('Strand color not restored')
+            if (Math.abs(first[c] - bare[c]) >= 8) changed = true
+          }
+          if (changed) pixels++
+        }
+        window.hair = { pixels, strands: marks.length }
       }
       window.game.onSound = () => {}
       window.t = performance.now() + 200
-    })
+    }, checkHair)
     async function shot(name, options = {}) {
+      if (checkHair && !(options.distance < 1)) return
       const info = await page.evaluate((opts) => {
         const {
           x = 0,
@@ -68,6 +111,7 @@ try {
         } = opts
         const s = window.game
         s.reset()
+        if (opts.checkHair) s.passengers = []
         let seed = 1846
         s.random = () => (seed = (seed * 16807) % 2147483647) / 2147483647
         s.camera = heading
@@ -90,13 +134,20 @@ try {
         }
         if (move)
           document.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW', bubbles: true }))
-        window.frame((window.t += 1000 / 60))
+        // Fractional 60 Hz timestamps can add a near-zero final step on 4.2
+        // and reset the reported running speed on a moving frame.
+        window.frame((window.t += 17))
         if (move)
           document.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyW', bubbles: true }))
         const { calls, triangles } = window.draw.info.render
-        return { calls, triangles, speed: s.player.walk }
-      }, options)
+        return { calls, triangles, speed: s.player.walk, hair: window.hair }
+      }, { ...options, checkHair })
       if (options.move) assert(info.speed > 0)
+      if (checkHair) {
+        assert.equal(info.hair.strands, 20)
+        assert(info.hair.pixels > 0, hero + ' ' + name + ' has no visible highlights')
+        console.log(hero, name, info.hair.pixels, 'highlight pixels restored')
+      }
       await page.screenshot({ path: folder + '/' + hero + '-' + name + '.png' })
       console.log(hero, name, info.calls, info.triangles)
     }

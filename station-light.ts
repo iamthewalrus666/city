@@ -16,23 +16,43 @@ import {
 
 // One lighting pass on mobile. Use world space so the sun and cool bounce
 // light stay put when the player turns or a train passes.
-export function celPaint(actor = false) {
+export function celPaint(kind: 'station' | 'character' | 'hair' = 'station') {
   return new T.ShaderMaterial({
-    defines: actor ? { CHARACTER: 1 } : {},
+    defines: kind === 'station' ? {} : kind === 'hair' ? { CHARACTER: 1, HAIR: 1 } : { CHARACTER: 1 },
     vertexShader: `
-      varying vec3 pigment, wn, wp;
+      varying vec3 base, wn, wp;
+      #ifdef HAIR
+        attribute vec4 strandTint;
+        varying vec3 tint, strand;
+      #endif
       void main() {
         mat4 m = modelMatrix * instanceMatrix;
         wp=(m*vec4(position,1.)).xyz;
         mat3 basis=mat3(m);
         vec3 len=vec3(dot(basis[0],basis[0]),dot(basis[1],basis[1]),dot(basis[2],basis[2]));
         wn=normalize(basis*(normal/max(len,vec3(.0000001))));
-        pigment=instanceColor;
+        base=instanceColor;
+        #ifdef HAIR
+          // Interpolate coordinates on the original strand. The last component
+          // selects the back (+1), the fringe (-1) or an unmarked piece (0).
+          float side=strandTint.w;
+          float height=side>0. ? .177 : .041;
+          strand=vec3(position.x,position.y-height-.045*position.x,side*position.z);
+          tint=strandTint.rgb;
+        #endif
         gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);
       }`,
     fragmentShader: `
-      varying vec3 pigment,wn,wp;
+      varying vec3 base,wn,wp;
+      #ifdef HAIR
+        varying vec3 tint, strand;
+      #endif
       void main(){
+        vec3 pigment=base;
+        #ifdef HAIR
+          float x=abs(strand.x);
+          if(strand.z>.14 && strand.y<.024-.073*x && strand.y>.059*x-.02) pigment=tint;
+        #endif
         vec3 N=normalize(wn);
         vec3 toEye=cameraPosition-wp;
         vec3 V=normalize(toEye);

@@ -57,9 +57,9 @@ export function figure(role: Role, i: number) {
             0xa78971, 0x3d6585, 0x525670, 0xae606b,
           ][i % 12]
   const bag = girl ? 0x8c4431 : 0x262b3e
-  const pieces: { p: T.Mesh; c: T.Color }[] = []
+  const pieces: { p: T.Mesh; c: T.Color; highlight?: T.Color }[] = []
   function add(
-    parent: T.Object3D,
+    parent: T.Group,
     color: number,
     x: number,
     y: number,
@@ -70,6 +70,7 @@ export function figure(role: Role, i: number) {
     shape: T.BufferGeometry = oval,
     rz = 0,
     rx = 0,
+    highlight?: T.Color,
   ) {
     const compact = shape === oval && (student ? Math.max(w, h, d) < 0.048 : w < 0.34)
     const p = new T.Mesh(compact ? smallOval : shape, placeholder)
@@ -77,7 +78,7 @@ export function figure(role: Role, i: number) {
     p.position.set(x, y, z)
     p.rotation.set(rx, 0, rz)
     parent.add(p)
-    pieces.push({ p, c: new T.Color(color) })
+    pieces.push({ p, c: new T.Color(color), highlight })
     return p
   }
   const skinTone = official ? 0xf9ba91 : skin
@@ -85,16 +86,12 @@ export function figure(role: Role, i: number) {
   add(head, skinTone, 0, 0, 0, 1, 1, 1, shape.face)
   const amber = girl ? 0xb94b24 : student ? 0x245b88 : 0x6d4943
   const gleam = girl ? 0xffc15e : student ? 0x5de7f3 : 0xe9a677
-  const high = girl ? 0xf18b70 : student ? 0x679ac8 : 0xa97052
+  const high = new T.Color(girl ? 0xf18b70 : student ? 0x679ac8 : 0xa97052)
   const low = girl ? 0x582039 : student ? 0x121832 : hair
   const eyes: T.Group[] = []
   const hairRig = group(head, 0, 0.221, 0.1)
   const ribbonRig = group(head, 0.149, 0.178, 0.124)
   const locks: T.Mesh[] = []
-  function glint(lock: T.Mesh) {
-    const geometry = lock.geometry === shape.fringe ? shape.fringeGlint : shape.lockGlint
-    add(lock, high, 0, 0, 0, 1, 1, 1, geometry)
-  }
   // A flattened lower face, swept bangs and iris/eyelash layers.
   for (const s of [-1, 1]) {
     add(head, skinTone, 0.164 * s, 0.095, -0.012, 0.055, 0.087, 0.045)
@@ -126,7 +123,7 @@ export function figure(role: Role, i: number) {
     const y = 0.257 + 0.013 * cos(j * 2.1)
     const width = 0.089 + cos(j) * 0.014
     // A diagonal part and overlapping tapered locks following the forehead.
-    const bang = add(
+    add(
       head,
       j % 3 === 0 ? low : hair,
       0.174 * sin(a),
@@ -138,11 +135,11 @@ export function figure(role: Role, i: number) {
       shape.fringe,
       0.26 + 0.38 * a,
       -0.28,
+      student ? high : undefined,
     )
-    if (student) glint(bang)
   }
   for (const s of [-1, 1]) {
-    const sideLock = add(
+    add(
       head,
       hair,
       s * 0.163,
@@ -154,9 +151,9 @@ export function figure(role: Role, i: number) {
       shape.fringe,
       0.09 * s,
       -0.08,
+      student ? high : undefined,
     )
     add(head, hair, s * 0.173, 0.225, 0.041, 0.091, 0.275, 0.211, shape.lock, 0.12 * s, 0.14)
-    if (student) glint(sideLock)
     if (girl && s < 0) {
       for (const y of [0.194, 0.222])
         add(head, gold, -0.156, y, -0.135, 0.087, 0.011, 0.017, cube, 0.44)
@@ -178,9 +175,9 @@ export function figure(role: Role, i: number) {
         shape.lock,
         a * 0.23,
         -0.13,
+        high,
       )
       locks.push(item)
-      glint(item)
     }
   } else if (!official) {
     for (let j = -4; j <= 4; j++) {
@@ -198,7 +195,7 @@ export function figure(role: Role, i: number) {
         PI - 0.84 * a + 0.2,
         -0.38,
       )
-      const back = add(
+      add(
         head,
         j % 2 ? hair : low,
         0.14 * a,
@@ -210,8 +207,8 @@ export function figure(role: Role, i: number) {
         shape.lock,
         0.18 * a,
         -0.06,
+        student ? high : undefined,
       )
-      if (student) glint(back)
     }
   }
   if (student) {
@@ -533,8 +530,24 @@ export function crowd(scene: T.Scene, sim: Station, hero: 'boy' | 'girl', shadow
     stamp.updateMatrix()
     shades.setMatrixAt(shades.count++, stamp.matrix)
   }
-  const instances = new Map<T.BufferGeometry, T.InstancedMesh>()
-  const material = celPaint(true)
+  const material = celPaint('character')
+  const hair = celPaint('hair')
+  function makeBatch(source: T.BufferGeometry) {
+    const side = source === shape.lock ? 1 : source === shape.fringe ? -1 : 0
+    const capacity = figures.length * 88
+    // The geometry is shared across games, but the per-instance tints are not.
+    const tint = side
+      ? new T.InstancedBufferAttribute(new Float32Array(capacity * 4), 4).setUsage(T.DynamicDrawUsage)
+      : undefined
+    const geometry = tint ? source.clone().setAttribute('strandTint', tint) : source
+    const mesh = new T.InstancedMesh(geometry, tint ? hair : material, capacity)
+    mesh.count = 0
+    mesh.frustumCulled = false
+    mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
+    scene.add(mesh)
+    return { mesh, tint, side }
+  }
+  const instances = new Map<T.BufferGeometry, ReturnType<typeof makeBatch>>()
   const frustum = new T.Frustum(),
     projection = new T.Matrix4()
   const bounds = new T.Sphere(new T.Vector3(), 1.24)
@@ -544,7 +557,7 @@ export function crowd(scene: T.Scene, sim: Station, hero: 'boy' | 'girl', shadow
     frustum.setFromProjectionMatrix(
       projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
     )
-    for (const b of instances.values()) b.count = 0
+    for (const { mesh } of instances.values()) mesh.count = 0
     shades.count = 0
     const cast = [sim, ...sim.passengers, sim.staff, sim.officer]
     figures.forEach((f, i) => {
@@ -581,25 +594,27 @@ export function crowd(scene: T.Scene, sim: Station, hero: 'boy' | 'girl', shadow
           )
         }
       }
-      for (const { p, c } of distant ? f.distant : f.pieces) {
+      for (const { p, c, highlight } of distant ? f.distant : f.pieces) {
         if (!p.visible || !p.parent!.visible) continue
         let batch = instances.get(p.geometry)
         if (!batch) {
-          batch = new T.InstancedMesh(p.geometry, material, figures.length * 88)
-          batch.count = 0
-          batch.frustumCulled = false
-          batch.instanceMatrix.setUsage(T.DynamicDrawUsage)
+          batch = makeBatch(p.geometry)
           instances.set(p.geometry, batch)
-          scene.add(batch)
         }
-        batch.setMatrixAt(batch.count, p.matrixWorld)
-        batch.setColorAt(batch.count++, c)
+        const { mesh, tint, side } = batch
+        const index = mesh.count++
+        mesh.setMatrixAt(index, p.matrixWorld)
+        mesh.setColorAt(index, c)
+        if (tint) {
+          if (highlight) tint.setXYZW(index, highlight.r, highlight.g, highlight.b, side)
+          else tint.setXYZW(index, 0, 0, 0, 0)
+        }
       }
     })
     shades.instanceMatrix.needsUpdate = true
-    for (const b of instances.values()) {
+    for (const { mesh: b, tint } of instances.values()) {
       if (!b.count) continue
-      for (const attribute of [b.instanceMatrix, b.instanceColor]) {
+      for (const attribute of [b.instanceMatrix, b.instanceColor, tint]) {
         if (!attribute) continue
         attribute.clearUpdateRanges()
         attribute.addUpdateRange(0, b.count * attribute.itemSize)
