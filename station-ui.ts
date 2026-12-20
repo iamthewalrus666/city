@@ -54,6 +54,7 @@ import {
 import { buildStation } from './station-view'
 import { actionEffects } from './station-effects'
 import { crowd } from './station-people'
+import { aboard, car, inCoach, inDoorway, timetable } from './station-train'
 const $ = (id: string) => document.getElementById(id)!
 const mobile = navigator.maxTouchPoints > 0 || matchMedia('(pointer:coarse)').matches
 const { cos, sin, min, max, abs, PI } = Math
@@ -111,7 +112,8 @@ export function initStation(tone: Sound) {
         ? '左の丸を全方向にドラッグ、または外周の矢印を押し続けて移動。画面をスワイプして視点移動。◎で正面に戻ります。右下のパンチとキックで攻撃。'
         : 'WASD で移動。ドラッグか左右キーで視点を回転。J または左クリックでパンチ、K でキック。Esc で一時停止。') +
       '<br><br>改札は近づくと自動で開きます。案内図を押すと拡大し、1Fと2Fを切り替えられます。地図の印か行き先リストを選ぶと、金色の矢印が道を示します。階段は青い印からそのまま歩いて昇り降りできます。緑は一方向のエスカレーターです。エレベーターは扉の前で' +
-      (mobile ? '行先をタップ。' : 'F キー。')
+      (mobile ? '行先をタップ。' : 'F キー。') +
+      '<br><br>2号線の乗車口では、緑のランプを合図に歩いて車内を見学できます。停車中だけの体験です。発車前に自動でホームへ戻ります。'
     $('station-actions').hidden = hud.hidden
     $('continue').textContent = hud.hidden ? '戻る' : '再開'
     dialog.showModal()
@@ -311,7 +313,7 @@ export function initStation(tone: Sound) {
       const simStart = meterLabel.hidden ? 0 : performance.now()
       const routeBefore = sim.routeMs
       sim.camera += dt * 2.25 * (press('ArrowLeft') - press('ArrowRight'))
-      for (let step = dt; step > 0; step -= 1 / 60)
+      for (let step = dt; step > 1e-8; step -= 1 / 60)
         sim.step(
           min(1 / 60, step),
           press('KeyW') - press('KeyS') + pad.y,
@@ -325,7 +327,8 @@ export function initStation(tone: Sound) {
       const p = sim.player
       const center = worldPoint(p),
         angle = sim.camera + (p.stair ? 0 : 0.24 * Math.sin((Math.PI * sim.kick) / 0.65) ** 2)
-      const reach = mobile && camera.aspect < 0.8 ? 3.94 : 3.35
+      const visiting = inCoach(p)
+      const reach = visiting ? 2.85 : mobile && camera.aspect < 0.8 ? 3.94 : 3.35
       // Keep the boom inside the open mouth until the camera itself has
       // crossed the threshold. A lower-floor collision box spans the whole stair.
       const stair =
@@ -351,7 +354,9 @@ export function initStation(tone: Sound) {
       const sideView = stair ? (1 - abs(slope)) * influence : 0
       const head = 1.38 + sideView * 0.91
       const at = 1.43 - sideView * 0.42
-      const height = (d: number) => center.y + min(4.02, max(0.48, head + d * Math.tan(tilt)))
+      const height = (d: number) =>
+        center.y +
+        min(visiting ? 1.86 : 4.02, max(visiting ? 0.9 : 0.48, head + d * Math.tan(tilt)))
       let arm = 0.12
       for (let d = 0.15; d <= reach; d += 0.095) {
         const x = center.x + sin(angle) * d,
@@ -366,7 +371,14 @@ export function initStation(tone: Sound) {
           } else if (s >= run) {
             if (!cameraClear({ x, z: z - floorOffset }, y + floorHeight)) break
           } else if (!cameraClear({ x, z }, y)) break
-        } else if (!cameraClear({ x, z: p.z + cos(angle) * d }, y - center.y)) break
+        } else {
+          const levelZ = p.z + cos(angle) * d
+          if (
+            !cameraClear({ x, z: levelZ }, y - center.y) &&
+            !(visiting && sim.train.canPass(x, levelZ, 0.14, y - center.y))
+          )
+            break
+        }
         arm = d
       }
       cameraArm = Math.min(arm, T.MathUtils.damp(cameraArm, arm, 6.5, dt))
@@ -392,24 +404,34 @@ export function initStation(tone: Sound) {
         if (level.textContent !== text) level.textContent = text
       }
       const line = zone(p)
-      const place = p.stair
-        ? (p.stair.moving ? (p.stair.kind === 'up' ? '上り専用' : '下り専用') : '階段') +
-          ' ' +
-          p.stair.code +
-          '　' +
-          destination(p.stair)
-        : line
-          ? '1F　' + areaName(p)
-          : areaName(p) ||
-            (sim.inside
-              ? p.z > 19
-                ? '5号線　今津方面'
-                : Math.hypot(p.x, p.z) < 8
-                  ? 'カリヨンの鐘'
-                  : '2階　改札内'
-              : '改札外　' + sim.lastGate)
+      updateTrainInfo(sim)
+      const place = visiting
+        ? aboard(p)
+          ? '2号線　車内見学'
+          : '2号線　乗降口'
+        : p.stair
+          ? (p.stair.moving ? (p.stair.kind === 'up' ? '上り専用' : '下り専用') : '階段') +
+            ' ' +
+            p.stair.code +
+            '　' +
+            destination(p.stair)
+          : line
+            ? '1F　' + areaName(p)
+            : areaName(p) ||
+              (sim.inside
+                ? p.z > 19
+                  ? '5号線　今津方面'
+                  : Math.hypot(p.x, p.z) < 8
+                    ? 'カリヨンの鐘'
+                    : '2階　改札内'
+                : '改札外　' + sim.lastGate)
       if ($('place').textContent !== place) $('place').textContent = place
       $('news').hidden = sim.ttl <= 0
+      if (sim.ttl > 0)
+        $('news').classList.toggle(
+          'platform-news',
+          !$('train-info').hidden && sim.phase === 'calm' && !navigation.guide.target,
+        )
       if ($('news').textContent !== sim.message) $('news').textContent = sim.message
       $('report').hidden = sim.phase === 'calm'
       const report = {
@@ -421,7 +443,7 @@ export function initStation(tone: Sound) {
         caught: '確保',
       }[sim.phase]
       if ($('report').textContent !== report) $('report').textContent = report
-      const threshold = p.stair && sideView > 0.45 ? 0.62 : 1.18
+      const threshold = visiting ? 0.98 : p.stair && sideView > 0.45 ? 0.62 : 1.18
       showHero = arm > threshold + (showHero ? -0.1 : 0.1)
       pose(sim.time, showHero, camera)
       renderer.render(scene, camera)
@@ -440,8 +462,65 @@ export function initStation(tone: Sound) {
     requestAnimationFrame(frame)
   }
 }
+function updateTrainInfo(sim: Station) {
+  const p = sim.player,
+    t = sim.train
+  const info = $('train-info')
+  const hidden =
+    zone(p) !== 12 ||
+    sim.phase === 'caught' ||
+    (!inCoach(p) && (abs(p.x - car.doorX) > 13 || p.z > -89.4))
+  if (hidden !== info.hidden) info.hidden = hidden
+  if (hidden) return
+  const visit = aboard(p)
+  let state,
+    advice,
+    time = ''
+  const toNext = Math.ceil((timetable.open - t.clock + timetable.cycle) % timetable.cycle)
+  if (t.returning) {
+    state = 'ホームへ移動中'
+    advice = '発車前に自動で降ります'
+  } else if (t.held) {
+    state = 'ドアを開けて待っています'
+    advice = '乗降口から離れてください'
+  } else if (t.warning) {
+    state = 'まもなくドアが閉まります'
+    advice = visit ? '自動でホームへ戻ります' : '乗降口から離れてください'
+    time = t.remaining + '秒'
+  } else if (t.open) {
+    state = visit ? '停車中の車内見学' : 'ドアが開いています'
+    advice = visit
+      ? '発車前に自動で降ります'
+      : inDoorway(p)
+        ? '立ち止まらずに進んでください'
+        : '緑のランプの所から歩いて乗車'
+    time = t.remaining + '秒'
+  } else if (t.aligned && t.clock < timetable.open) {
+    state = 'ドアが開きます'
+    advice = '緑のランプまでお待ちください'
+  } else {
+    state = t.aligned
+      ? 'ドアが閉まります'
+      : t.clock < timetable.stop
+        ? '電車が到着します'
+        : '神戸三宮方面'
+    advice = '次の車内見学まで'
+    time = toNext + '秒'
+  }
+  const mode = t.warning ? 'warn' : t.open ? 'open' : 'wait'
+  if (info.dataset.mode !== mode) info.dataset.mode = mode
+  if ($('train-state').textContent !== state) $('train-state').textContent = state
+  if ($('train-advice').textContent !== advice) $('train-advice').textContent = advice
+  if ($('train-time').textContent !== time) $('train-time').textContent = time
+}
 const floorMaps = new Map<boolean, HTMLCanvasElement>()
-function map(canvas: HTMLCanvasElement, sim: Station, full: boolean, guide: Guide, floor?: boolean) {
+function map(
+  canvas: HTMLCanvasElement,
+  sim: Station,
+  full: boolean,
+  guide: Guide,
+  floor?: boolean,
+) {
   const c = canvas.getContext('2d')!,
     n = canvas.width,
     p = mapPoint(sim.player),
@@ -489,6 +568,12 @@ function map(canvas: HTMLCanvasElement, sim: Station, full: boolean, guide: Guid
     c.drawImage(base, -60, startZ, 120, 120)
   }
   if (!down) for (const a of sim.passengers) dot(a, '#6b795d', 0.42)
+  if (down && sim.train.aligned) {
+    c.fillStyle = '#773653'
+    c.fillRect(car.x - car.halfLength, car.z - car.halfWidth, car.halfLength * 2, car.halfWidth * 2)
+    c.fillStyle = sim.train.open ? '#54e3b8' : '#ffe494'
+    c.fillRect(car.doorX - car.doorHalf, car.screen - 0.84, car.doorHalf * 2, 1.06)
+  }
   drawRoute(c, down, full, guide)
   if (sim.staff && !down) dot(sim.staff, '#ef9331', 0.85)
   if (sim.officer && lower(mapPoint(sim.officer)) === down) dot(mapPoint(sim.officer), '#e73351', 1)

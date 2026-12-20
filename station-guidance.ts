@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { Guide, places, placeName, facility, type Place } from './station-routes'
 import { type Station, type Pos, dist, lower, worldPoint, mapPoint } from './station'
+import { inCoach } from './station-train'
 
 const $ = (id: string) => document.getElementById(id)!
 const colors: Record<string, string> = {
@@ -13,6 +14,7 @@ const colors: Record<string, string> = {
 function heading(guide: Guide) {
   const points = guide.journey?.points
   if (!points) return '通路に戻ると再案内します'
+  if (inCoach(points[0])) return '乗降口からホームへ'
   for (const [i, p] of points.entries()) {
     if (p.gate) return p.gate.name + 'を通る'
     if (p.passage) return facility(p.passage) + (lower(points[i + 1]) ? '  ↓ 1F' : '  ↑ 2F')
@@ -166,13 +168,14 @@ export function makeGuide(
     const button = document.createElement('button')
     button.type = 'button'
     button.dataset.destination = t.id
-    button.setAttribute('aria-label', placeName(t) + ' ' + (lower(t) ? '1F' : '2F'))
+    const visit = t.id === '2' ? '\n車内見学' : ''
+    button.setAttribute('aria-label', placeName(t) + visit + ' ' + (lower(t) ? '1F' : '2F'))
     button.title = t.detail
     const badge = document.createElement('b')
     badge.style.backgroundColor = colors[t.group]
     badge.textContent = t.badge
     const destination = document.createElement('span')
-    destination.textContent = t.name
+    destination.textContent = t.name + visit
     const floor = document.createElement('small')
     floor.textContent = lower(t) ? '1F' : '2F'
     button.append(badge, destination, floor)

@@ -1,4 +1,5 @@
 // Station coordinates are in game metres, north is -z, east +x.
+import { TrainStop, gate2, inCoach, landing2, car } from './station-train.ts'
 export type Pos = { x: number; z: number; stair?: Link }
 export type Person = Pos & {
   yaw: number
@@ -200,7 +201,8 @@ function link(
     moving = kind === 'up' || kind === 'down'
   const w = lift ? 2.4 : moving ? 5.38 : opening,
     length = lift ? w : run,
-    d = moving ? 2.1 : 2.45
+    // Keep a walkable lane between the track 2 fence and the stairwell.
+    d = moving || line === 12 ? 2.1 : 2.45
   const foot = lip - dir * length
   return {
     code,
@@ -382,7 +384,8 @@ export const machines = gates.map((g) => {
 })
 export const platformColumns = Array.from({ length: 6 }, (_, i) => pt(16.9, 23 + i * 4.2))
 export const lowerColumns = [-92, -104, -80]
-  .flatMap((z) => [-6, 3, 23, 30, 36].map((x) => pt(x, z)))
+  // Leave the line of sight to the track 2 signal clear of the middle pillar.
+  .flatMap((z) => [-6, z === -92 ? 3.75 : 3, 23, 30, 36].map((x) => pt(x, z)))
   .concat(pt(-17, -118.6), pt(18, -118.6), pt(0, -126), pt(10, -126), pt(0, -139), pt(10, -139))
 export const lowerBenches = [-92, -104, -80].flatMap((z) => [
   rect(-3, z, 3, 0.9),
@@ -397,6 +400,7 @@ export const amenities = [
 export const exitDivider = rect(27, -78.5, 0.32, 11)
 export const bridgePiers = [6.15, 17.35].map((x) => rect(x, -73.1, 0.65, 0.65))
 const downstairs = [
+  gate2,
   ...bridgePiers,
   exitDivider,
   arrivalWall,
@@ -474,9 +478,9 @@ export function clear(p: Pos, r = 0.29) {
     (b) => abs(p.x - b.x) < b.w / 2 + r && abs(p.z - b.z) < b.d / 2 + r,
   )
 }
-function slide(p: Pos, x: number, z: number) {
-  if (clear(pt(p.x + x, p.z))) p.x += x
-  if (clear(pt(p.x, p.z + z))) p.z += z
+function slide(p: Pos, x: number, z: number, train?: TrainStop) {
+  if (clear(pt(p.x + x, p.z)) || train?.canPass(p.x + x, p.z)) p.x += x
+  if (clear(pt(p.x, p.z + z)) || train?.canPass(p.x, p.z + z)) p.z += z
 }
 // Project the step along a passenger's shoulder instead of stopping both axes.
 function walkInCrowd(p: Pos, dx: number, dz: number, people: Person[]) {
@@ -630,6 +634,7 @@ export function stepLength(speed: number) {
   return 0.62 + 0.48 * min(1, max(0, (speed - 1.12) / 3.18))
 }
 export class Station {
+  train = new TrainStop()
   player: Pos & { yaw: number; walk: number } = { ...spawn, yaw: 0, walk: 0 }
   camera = 0
   pitch = defaultPitch
@@ -712,14 +717,14 @@ export class Station {
       .sort((a, b) => dist(a, p) - dist(b, p))[0]
   }
   startKick() {
-    if (this.phase === 'caught' || this.kick > 0 || this.punch > 0) return
+    if (this.phase === 'caught' || this.train.returning || this.kick > 0 || this.punch > 0) return
     this.kick = kickDuration
     const n = (this.kickTarget = this.target(1.92))
     if (n) this.player.yaw = atan2(this.player.x - n.x, this.player.z - n.z)
     this.onSound(185, 0.08)
   }
   strike() {
-    if (this.phase === 'caught' || this.punch > 0 || this.kick > 0) return
+    if (this.phase === 'caught' || this.train.returning || this.punch > 0 || this.kick > 0) return
     this.punch = 0.38
     this.onSound(215, 0.07)
     const n = this.target(1.65)
@@ -795,7 +800,8 @@ export class Station {
     } else if (this.phase === 'called' && this.timer <= 0) {
       const entries = [pt(0, -27.7), pt(-6, 24), pt(22, 17), pt(13, 53)]
       const target =
-        this.player.stair?.entry ?? (lower(this.player) ? this.lastLink!.entry : this.player)
+        this.player.stair?.entry ??
+        (lower(this.player) ? (this.lastLink?.entry ?? spawn) : this.player)
       entries.sort((a, b) => dist(a, target) - dist(b, target))
       this.officer = person(entries[0], 'police')
       this.planned = undefined
@@ -825,7 +831,8 @@ export class Station {
         this.replan = 0
       } else {
         const crossing = current !== targetLine || p.stair !== undefined
-        let target: Pos = p
+        // The car is outside the static routing grid. Wait on the platform.
+        let target: Pos = inCoach(p) ? landing2 : p
         let passage: Link | undefined
         if (crossing) {
           const platform = current || targetLine
@@ -868,6 +875,7 @@ export class Station {
       const near = Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) < 1.2
       if (
         near &&
+        !inCoach(p) &&
         (p.stair || o.stair ? !p.stair || !o.stair || p.stair === o.stair : line(o, p, 0.08))
       ) {
         this.phase = 'caught'
@@ -879,6 +887,14 @@ export class Station {
   }
   step(dt: number, forward: number, side: number) {
     this.time += dt
+    const trainEvent = this.train.advance(dt, this.player)
+    if (trainEvent === 'return') {
+      this.kick = this.punch = 0
+      this.kickTarget = undefined
+    }
+    if (trainEvent === 'returned') this.announce('発車前にホームへ戻りました', 2.4)
+    if (trainEvent && zone(this.player) === 12 && Math.abs(this.player.x - car.doorX) < 12)
+      this.onSound(trainEvent === 'warning' ? 744 : 554, 0.19)
     this.ttl -= dt
     this.flash -= dt
     this.punch -= dt
@@ -905,6 +921,21 @@ export class Station {
     const speed = 4.3 / max(1, Math.hypot(forward, side))
     let dx = (side * cos(this.camera) - forward * sin(this.camera)) * speed
     let dz = -(forward * cos(this.camera) + side * sin(this.camera)) * speed
+    if (this.train.returning) {
+      const v = this.train.guideOut(p, dt)
+      dx = v.x
+      dz = v.z
+    } else if (
+      this.train.open &&
+      abs(p.x - car.doorX) < car.doorHalf &&
+      abs(p.z - car.screen) < 1.85 &&
+      (p.z - car.screen) * dz < 0 &&
+      abs(dx) < 0.35 * abs(dz)
+    ) {
+      // Follow a straight approach to the lit entrance, just like a fare gate.
+      const correction = car.doorX - p.x
+      dx += Math.sign(correction) * min(abs(dz) * 0.62, abs(correction) * 9)
+    }
     // Ease into the nearest lane when approaching head-on. Keep lateral input free.
     if (!lower(p) && !p.stair)
       for (const g of gates) {
@@ -946,7 +977,8 @@ export class Station {
         this.lastLink = stair
         this.replan = 0
       }
-    } else walkInCrowd(p, dx * dt, dz * dt, this.passengers)
+    } else if (lower(p)) slide(p, dx * dt, dz * dt, this.train)
+    else walkInCrowd(p, dx * dt, dz * dt, this.passengers)
     const ride = p.stair ?? stair
     const belt = ride?.moving ? (ride.kind === 'up' ? 1 : -1) * ride.dir * escalatorSpeed * dt : 0
     const travelled = Math.hypot(

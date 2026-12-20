@@ -91,6 +91,13 @@ try {
           selected.top >= list.top - 1 &&
           Array.from(document.querySelectorAll('#route-places b')).every(
             (el) => el.scrollHeight <= el.clientHeight + 1,
+          ) &&
+          Array.from(document.querySelectorAll('#route-places [data-destination="2"] span')).every(
+            (el) => {
+              const text = el.getBoundingClientRect()
+              const item = el.parentElement.getBoundingClientRect()
+              return text.top >= item.top && text.bottom <= item.bottom && text.right <= item.right
+            },
           )
         )
       })

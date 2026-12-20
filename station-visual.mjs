@@ -73,6 +73,7 @@ try {
         s.camera = heading
         Object.assign(s.player, { x, z, yaw })
         s.time = time
+        if (s.train) s.train.clock = (time + 11) % 46
         for (let i = 0; i < move; i++) s.step(1 / 60, 1, 0)
         if (kick) {
           s.startKick()
@@ -126,6 +127,11 @@ try {
         time: 10,
       })
       await shot('street', { x: -25, z: -129, heading: Math.PI / 2, yaw: Math.PI / 2, time: 11 })
+    }
+    if (await page.locator('#train-info').count()) {
+      await shot('boarding', { x: 2.078, z: -92.78, time: 6 })
+      await shot('coach', { x: 4, z: -96.02, heading: -Math.PI/2, yaw: -Math.PI/2, time: 7 })
+      await shot('door-hold', { x: 2.078, z: -94.2, time: 15 })
     }
     await shot('stairs', { x: -8, z: 3.65, heading: Math.PI / 2, move: 65, time: 13 })
     assert.deepEqual(errors, [])

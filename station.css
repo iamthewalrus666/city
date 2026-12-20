@@ -364,6 +364,10 @@
   text-wrap: pretty;
   overflow-wrap: anywhere;
 }
+#route-places [data-destination='2'] span {
+  white-space: pre;
+  line-height: 1.18;
+}
 #route-places [data-destination='clock'],
 #route-places [data-destination='arts'] {
   grid-column: 1/-1;
@@ -532,6 +536,95 @@
 }
 #controlsPC {
   bottom: var(--b);
+}
+#news.platform-news {
+  top: calc(var(--t) + 79px);
+  left: var(--l);
+  transform: none;
+  max-width: calc(100vw - var(--l) - var(--r));
+  padding: 6px 10px;
+  font-size: 12px;
+}
+@media (orientation: landscape) and (max-height: 510px) {
+  #news.platform-news {
+    top: calc(var(--t) + 62px);
+    font-size: 11px;
+  }
+}
+#train-info:not([hidden]) {
+  --lamp: #ffe6b0;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  left: 50%;
+  bottom: var(--b);
+  transform: translateX(-50%);
+  width: max-content;
+  padding: 8px 13px;
+  color: #fffaf0;
+  background: #102338f2;
+  border: 1px solid #e3efe670;
+  border-top: 3px solid var(--lamp);
+  border-radius: 11px;
+  box-shadow: 0 3px 13px #06193144;
+  font: 600 15px/1.35 system-ui;
+}
+#train-info[data-mode='open']:not([hidden]) {
+  --lamp: #83f4d5;
+}
+#train-info[data-mode='warn']:not([hidden]) {
+  --lamp: #ffbd68;
+}
+#train-info b {
+  display: grid;
+  place-items: center;
+  border: 2px solid var(--lamp);
+  color: var(--lamp);
+  width: 1.68em;
+  height: 1.68em;
+  border-radius: 50%;
+  font: 750 1.2em system-ui;
+}
+#train-time {
+  color: var(--lamp);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+#train-info small {
+  display: block;
+  color: #e0ecf6;
+  font-size: 0.87em;
+  margin-top: 2px;
+}
+#train-time:empty,
+#train-info:not([hidden]) ~ #controlsPC {
+  display: none;
+}
+@media (max-width: 700px) {
+  #train-info:not([hidden]) {
+    gap: 6px;
+    padding: 6px 8px;
+    font-size: 13px;
+  }
+}
+@media (max-width: 620px) and (orientation: landscape) {
+  #train-info:not([hidden]) {
+    font-size: 12px;
+  }
+}
+@media (orientation: portrait) {
+  .mobile #train-info:not([hidden]) {
+    bottom: calc(var(--b) + clamp(156px, 27vmin, 212px));
+  }
+}
+@media (max-width: 370px) and (orientation: portrait) {
+  .mobile #train-info:not([hidden]) {
+    left: var(--l);
+    transform: none;
+    bottom: calc(var(--b) + 175px);
+    max-width: calc(100vw - var(--l) - var(--r) - 52px);
+    font-size: 12px;
+  }
 }
 #concourse button,
 #pad {

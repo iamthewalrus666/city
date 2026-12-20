@@ -17,6 +17,7 @@ import {
   progress,
   run,
 } from './station.ts'
+import { inCoach, landing2, car } from './station-train.ts'
 
 function place(
   id: string,
@@ -32,7 +33,7 @@ function place(
 export const places = [
   place('clock', 'カリヨンの鐘', '中央コンコース', 0, 5.5, 'hall', '◆'),
   place('1', '神戸三宮', '1号線・乗車', 0, -89, 'line', '1'),
-  place('2', '神戸三宮', '2号線・乗車', 0, -93.25, 'line', '2'),
+  place('2', '神戸三宮', '2号線・車内見学', landing2.x, landing2.z, 'line', '2'),
   place('3', '大阪梅田', '3号線・乗車', 0, -102, 'line', '3'),
   place('4', '大阪梅田', '4号線・乗車', 0, -107, 'line', '4'),
   place('5', '今津', '5号線・乗車', 13, 40, 'line', '5'),
@@ -240,6 +241,15 @@ export class Directions {
     }
   }
   from(p: Pos): Journey | undefined {
+    if (inCoach(p)) {
+      const platform = this.from(landing2)
+      if (!platform) return
+      const exit = [pt(p.x, p.z)]
+      if (Math.abs(p.x - car.doorX) > 0.01) exit.push(pt(car.doorX, p.z))
+      let distance = platform.distance + dist(exit.at(-1)!, landing2)
+      if (exit.length > 1) distance += dist(exit[0], exit[1])
+      return { points: [...exit, ...platform.points], distance }
+    }
     if (p.stair) {
       const link = p.stair
       const s = progress(p, link)
@@ -323,8 +333,15 @@ export class Guide {
   update(sim: Station, force = false) {
     if (!this.field) return
     const p = sim.player
-    if (!p.stair && dist(p, this.field.target) < 1.25 && line(p, this.field.target, 0.29) && !force) {
-      sim.announce(placeName(this.field.target) + ' に到着', 3)
+    if (
+      !p.stair &&
+      !inCoach(p) &&
+      dist(p, this.field.target) < 1.25 &&
+      line(p, this.field.target, 0.29) &&
+      !force
+    ) {
+      if (this.field.target.id === '2') sim.announce('2号線　乗車口に到着', 1.7)
+      else sim.announce(placeName(this.field.target) + ' に到着', 3)
       sim.onSound(784, 0.18)
       this.cancel()
       return

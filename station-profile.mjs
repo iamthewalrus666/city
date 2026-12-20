@@ -9,6 +9,8 @@ const seconds = +(process.env.SAMPLE_SECONDS || 60),
   warmup = +(process.env.WARMUP || 15)
 const repeats = +(process.env.REPEATS || 3)
 const scenes = (process.env.SCENES || 'hall,stairs,platform,chase').split(',')
+const headings = { hall: 0, stairs: Math.PI / 2, platform: 0, chase: 0, street: Math.PI / 2, coach: -Math.PI / 2 }
+for (const scene of scenes) assert(Object.hasOwn(headings, scene), 'Unknown scene ' + scene)
 const raw = readFileSync(game, 'utf8')
 const found = [...raw.matchAll(/([\w$]+)\.setPixelRatio\(/g)].at(-1)
 assert(found)
@@ -47,7 +49,7 @@ try {
   for (const scene of scenes)
     for (let repeat = 1; repeat <= repeats; repeat++) {
       const result = await page.evaluate(
-        ({ scene, warmup, seconds }) =>
+        ({ scene, heading, warmup, seconds }) =>
           new Promise((resolve) => {
             const s = window.subject,
               r = window.rend
@@ -66,6 +68,11 @@ try {
                 if (!s.player.stair) throw Error('stair fixture failed')
               }
               if (scene === 'platform') at(0, -93.4, 0)
+              if (scene === 'street') at(-25, -129, heading)
+              if (scene === 'coach') {
+                if (!s.train) throw Error('This version has no accessible coach')
+                at(4, -96.02, heading)
+              }
               if (scene === 'chase') {
                 at(3, 4, 0)
                 s.strike()
@@ -87,9 +94,9 @@ try {
             window.prepareFrame = (t) => {
               if (!start) start = t
               const time = (t - start) * 0.001
-              s.camera =
-                { stairs: Math.PI / 2, chase: 0, platform: 0, hall: 0 }[scene] +
-                Math.sin(time * 0.47) * 0.42
+              s.camera = heading + Math.sin(time * 0.47) * 0.42
+              // Keep the optional interior view stationary for the full sample.
+              if (scene === 'coach') s.train.clock = 18
               if (scene === 'chase' && s.phase !== 'pursuit') {
                 s.reset()
                 setup()
@@ -122,7 +129,7 @@ try {
               })
             }
           }),
-        { scene, warmup, seconds },
+        { scene, heading: headings[scene], warmup, seconds },
       )
       assert.equal(errors.length, 0)
       console.log(JSON.stringify({ scene, repeat, ...result }))

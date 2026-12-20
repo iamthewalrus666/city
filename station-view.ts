@@ -1,5 +1,7 @@
 import * as T from 'three'
 import { panels } from './station-panels'
+import { car, serviceOffset, timetable } from './station-train'
+import { boardingGate, passengerCoach } from './station-train-view'
 import { celPaint, atmosphere, concourseTiles, lowerLightMap } from './station-light'
 import {
   Station,
@@ -1130,7 +1132,15 @@ export function buildStation(scene: T.Scene, sim: Station) {
     }
     batches.clear()
   }
-  function train(x: number, z: number, across: boolean, coaches: number, destinationName?: string) {
+  let slideCoach: (amount: number) => void
+  function train(
+    x: number,
+    z: number,
+    across: boolean,
+    coaches: number,
+    destinationName?: string,
+    visit = false,
+  ) {
     const place = (
       c: number,
       side: number,
@@ -1152,6 +1162,10 @@ export function buildStation(scene: T.Scene, sim: Station) {
         geom,
       )
     for (let i = 0; i < coaches; i++) {
+      if (visit && i === car.index) {
+        slideCoach = passengerCoach(layer, part, board, paint, bright, drum)
+        continue
+      }
       const along = i * 13.1
       place(0x302934, 0, 0.04, along, 2.9, 0.38, 12.9)
       place(0x741732, 0, 1.4, along, 3.13, 2.85, 12.93)
@@ -1338,15 +1352,48 @@ export function buildStation(scene: T.Scene, sim: Station) {
           strip((lo + hi) / 2, z + offset, hi - lo, true)
       } else strip(b.x + (across ? 0 : offset), z + (across ? offset : 0), length, across)
       for (let s = -length / 2 + 0.9; s < length / 2; s += 2.05) {
-        const x = b.x + (across ? s : side * (width / 2 - 0.25))
+        let x = b.x + (across ? s : side * (width / 2 - 0.25))
         const depthZ = z + (across ? side * (width / 2 - 0.25) : s)
-        part(0xefebe1, x, 0.54, depthZ, across ? 1.96 : 0.26, 1.08, across ? 0.26 : 1.96)
-        part(0x5a4656, x, 0.89, depthZ, across ? 1.96 : 0.28, 0.23, across ? 0.28 : 1.96)
-        part(0x94604a, x, 0.28, depthZ, across ? 1.96 : 0.27, 0.084, across ? 0.27 : 1.96)
+        let panelWidth = 1.96
+        if (i === 0 && side === -1) {
+          const left = x < car.doorX ? x - 0.98 : Math.max(x - 0.98, car.doorX + car.doorHalf)
+          const right = x < car.doorX ? Math.min(x + 0.98, car.doorX - car.doorHalf) : x + 0.98
+          if (right <= left) continue
+          x = (left + right) / 2
+          panelWidth = right - left
+        }
+        part(
+          0xefebe1,
+          x,
+          0.54,
+          depthZ,
+          across ? panelWidth : 0.26,
+          1.08,
+          across ? 0.26 : panelWidth,
+        )
+        part(
+          0x5a4656,
+          x,
+          0.89,
+          depthZ,
+          across ? panelWidth : 0.28,
+          0.23,
+          across ? 0.28 : panelWidth,
+        )
+        part(
+          0x94604a,
+          x,
+          0.28,
+          depthZ,
+          across ? panelWidth : 0.27,
+          0.084,
+          across ? 0.27 : panelWidth,
+        )
       }
     }
   }
-  for (const z of [-109.82, -99.48, -96.02, -86]) {
+  const slideGate = boardingGate(ground, part, board, paint)
+  for (const z of [-109.82, -99.48, car.z, -86]) {
     part(0x4d4748, 0, -0.88, z, 90, 0.12, 3.45)
     for (const s of [-1, 1]) part(steel, 0, -0.74, z + s * 0.78, 84, 0.22, 0.128)
     for (let x = -40; x <= 40; x += 1) part(wood, x, -0.85, z, 0.21, 0.13, 2.45)
@@ -1363,11 +1410,11 @@ export function buildStation(scene: T.Scene, sim: Station) {
   train(-15, -109.82, true, 4)
   finishBatches()
   // Two independent services approach, dwell and depart on the inner tracks.
-  // Their geometry stays out of navigation and off screen between services.
-  const services = [-96.02, -99.48].map((z, i) => {
+  // Only track 2 has a traversable coach. Track 3 keeps its independent clock.
+  const services = [car.z, -99.48].map((z, i) => {
     layer = new T.Group()
     ground.add(layer)
-    train(-19.65, 0, true, 4, i === 0 ? '神戸三宮' : '大阪梅田')
+    train(-19.65, 0, true, 4, i === 0 ? '神戸三宮' : '大阪梅田', i === 0)
     layer.position.z = z
     if (i === 1) layer.rotation.y = PI
     finishBatches()
@@ -1694,9 +1741,10 @@ export function buildStation(scene: T.Scene, sim: Station) {
         const s = beltShift(l, sim.time)
         mesh.position.set(-s * l.dir, (-s * floorHeight) / run, 0)
       }
+      slideGate(sim.train)
+      slideCoach(sim.train.doors)
       for (let j = 0; j < services.length; j++) {
-        const t = (sim.time + 11 + j * 19) % 46
-        const offset = t < 12 ? 84 * ((12 - t) / 12) ** 2 : t < 28 ? 0 : -84 * ((t - 28) / 12) ** 2
+        const offset = j === 0 ? sim.train.offset : serviceOffset((sim.time + 30) % timetable.cycle)
         services[j].position.x = (j === 0 ? 1 : -1) * offset
         services[j].visible = abs(offset) < 71
       }
