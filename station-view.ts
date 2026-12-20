@@ -1264,10 +1264,12 @@ export function buildStation(scene: T.Scene, sim: Station) {
       }
   })
   grey.wrapS = grey.wrapT = T.RepeatWrapping
+  // Keep oblique filtering for lettering. The plain tiles have no fine print.
+  grey.anisotropy = 1
   const platformTiles = new T.MeshBasicMaterial({
     map: grey,
     lightMap: lowerLightMap(),
-    lightMapIntensity: 1.38*PI,
+    lightMapIntensity: 1.38 * PI,
   })
   for (const [i, b] of decks.entries()) {
     // The bay platforms overlap the cross passage for collision only.

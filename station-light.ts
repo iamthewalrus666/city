@@ -174,9 +174,11 @@ export function concourseTiles(tile: T.Texture) {
 // as decks and the street trees. The tiled diffuse texture keeps its own UVs.
 export function lowerLightMap() {
   const sheet = document.createElement('canvas')
-  sheet.width = sheet.height = 1024
+  // Six samples per metre retain the 20 cm roof strips and tree silhouettes.
+  const density = 6
+  sheet.width = sheet.height = 128 * density
   const c = sheet.getContext('2d')!
-  c.scale(8, 8)
+  c.scale(density, density)
   c.translate(64, 160)
   c.fillStyle = '#98aed0'
   c.fillRect(-64, -160, 128, 128)
@@ -243,6 +245,9 @@ export function lowerLightMap() {
     c.fill()
   }
   const map = new T.CanvasTexture(sheet)
+  // Only the tiled diffuse layer needs a mip chain for the distant grout.
+  map.generateMipmaps = false
+  map.minFilter = T.LinearFilter
   map.channel = 1
   map.repeat.set(1 / 128, 1 / 128)
   map.offset.set(0.5, -0.25)
