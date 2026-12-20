@@ -676,10 +676,13 @@ export class Station {
   routeCount = 0
   private planRoute(start: Pos, target: Pos) {
     const begin = performance.now()
-    // Leave room to face the player while reporting next to the victim.
-    // A blocked aisle must not prevent a responder from reaching the scene.
+    // Keep the player clear when replanning around a passing pedestrian.
+    // Relax this only at a dead end to avoid blocking the incident forever.
     const avoidPlayer =
-      start === this.staff && !this.player.stair && !lower(this.player) && this.stalled <= 0.24
+      start === this.staff &&
+      !this.player.stair &&
+      !lower(this.player) &&
+      (this.stalled <= 0.24 || this.route.length > 0)
     const crowd = avoidPlayer ? [...this.passengers, this.player] : this.passengers
     this.route = routeTo(start, target, lower(start) ? undefined : crowd)
     this.routeMs += performance.now() - begin

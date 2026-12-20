@@ -152,6 +152,16 @@ for (const fps of [30, 60, 120]) {
 }
 console.log('Staff and police punches, kicks, recovery and capture passed at 30/60/120 Hz')
 
+// A walker crosses the staff route while the player stands by the south bench.
+for (const seed of [142, 148, 192]) {
+  const sim = world(seed * 1846 + 11)
+  for (let i = 0; i < 81; i++) sim.step(dt, i >= 54 ? 1 : 0, i >= 9 && i < 54 ? 1 : 0)
+  sim.strike()
+  until(sim, 'reporting')
+  assert(dist(sim.staff, sim.player) >= 0.55)
+  assert.equal(sim.target(1.65), sim.staff)
+}
+
 {
   const sim = world()
   Object.assign(sim.player, pt(3, 4))
