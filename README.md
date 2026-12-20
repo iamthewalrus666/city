@@ -104,3 +104,5 @@ Node.js 24 で `npm ci`、`npm run dev` の順に実行します。`npm run buil
 追加の WebKit テストは Playwright の WebKit を用意してから `node webkit-pad-test.mjs` で実行できます。
 
 ブラウザテストではタッチ入力と画面サイズをエミュレートします。実機のFPSやSafariの動作は保証されません。
+
+[開発版の検証記録と比較画像](./memory/verification/README.md)には、両主人公の正面・側面・背面と、2号線での乗降の様子を掲載しています。
