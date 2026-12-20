@@ -1,5 +1,18 @@
 import * as T from 'three'
-import { pillars, shops, planters, seats, links, offices } from './station.ts'
+import {
+  pillars,
+  shops,
+  planters,
+  seats,
+  links,
+  offices,
+  lowerColumns,
+  lowerBenches,
+  plazas,
+  plazaTrees,
+  decks,
+  bridgePiers,
+} from './station.ts'
 
 // One lighting pass on mobile. Use world space so the sun and cool bounce
 // light stay put when the player turns or a train passes.
@@ -29,12 +42,15 @@ export function celPaint(actor = false) {
         vec3 shade = vec3(.43,.49,.69);
         vec3 rgb;
         #ifdef CHARACTER
-          float lambert=smoothstep(-.14,-.075,sun);
-          float key=smoothstep(.55,.59,sun);
-          vec3 light=mix(shade,vec3(1.04,.99,.98),lambert)+key*vec3(.32,.25,.16);
+          float lambert=smoothstep(-.17,-.045,sun);
+          float key=smoothstep(.54,.63,sun);
+          // Warm the shadow side of faces and preserve bright shirt detail.
+          float warm=smoothstep(.53,.92,pigment.r)*smoothstep(.25,.5,pigment.g);
+          shade+=vec3(.22,.061,.017)*warm;
+          vec3 light=mix(shade,vec3(1.03,.995,1.),lambert)+key*vec3(.27,.21,.15)*(1.-.65*warm);
           rgb=pigment*light;
           float rim = smoothstep(.12,.26,edge)*(1.-smoothstep(.26,.4,edge))*smoothstep(.05,.7,sun);
-          rgb+=vec3(1.,.76,.45)*rim*(.25+.45*pigment.r);
+          rgb+=vec3(1.,.76,.45)*rim*(.20+.24*pigment.r);
           rgb+=vec3(.023,.025,.06)*(1.-edge)*max(0.,N.y+.4);
           rgb=mix(vec3(.012,.013,.045),rgb,.32+.68*smoothstep(.03,.18,edge));
         #else
@@ -132,6 +148,85 @@ export function concourseTiles(tile: T.Texture) {
         #include <colorspace_fragment>
       }`,
   })
+}
+
+// World-aligned lower-floor light map. Paint once in the same coordinates
+// as decks and the street trees. The tiled diffuse texture keeps its own UVs.
+export function lowerLightMap() {
+  const sheet = document.createElement('canvas')
+  sheet.width = sheet.height = 1024
+  const c = sheet.getContext('2d')!
+  c.scale(8, 8)
+  c.translate(64, 160)
+  c.fillStyle = '#98aed0'
+  c.fillRect(-64, -160, 128, 128)
+  for (const b of decks.slice(0, 5)) {
+    const horizontal = b.w > b.d
+    const size = (horizontal ? b.d : b.w) / 2
+    c.save()
+    c.translate(b.x, b.z)
+    if (!horizontal) c.rotate(Math.PI / 2)
+    const wash = c.createLinearGradient(0, -size, 0, size)
+    wash.addColorStop(0, '#ffc58a')
+    wash.addColorStop(0.18, '#d1cfcb')
+    wash.addColorStop(0.45, '#92a3cb')
+    wash.addColorStop(0.75, '#b9bed0')
+    wash.addColorStop(1, '#ffe5bb')
+    c.fillStyle = wash
+    const length = horizontal ? b.w : b.d
+    c.fillRect(-length / 2, -size, length, 2 * size)
+    c.fillStyle = '#5e709525'
+    for (let x = -length / 2 + 0.3; x < length / 2; x += 3.4) {
+      c.beginPath()
+      c.moveTo(x, -size)
+      c.lineTo(x + 0.2, -size)
+      c.lineTo(x + 1.2, size)
+      c.lineTo(x + 0.85, size)
+      c.fill()
+    }
+    c.restore()
+  }
+  for (const b of plazas.slice(0, 2)) {
+    const wash = c.createLinearGradient(b.x - b.w / 2, b.z - b.d / 2, b.x + b.w / 2, b.z + b.d / 2)
+    wash.addColorStop(0, '#ffe5aa')
+    wash.addColorStop(0.6, '#ffe9ce')
+    wash.addColorStop(1, '#bbcadd')
+    c.fillStyle = wash
+    c.fillRect(b.x - b.w / 2, b.z - b.d / 2, b.w, b.d)
+  }
+  c.fillStyle = '#37497566'
+  const posts = lowerColumns.map((p) => ({ ...p, w: 0.66 }))
+  for (const p of [...posts, ...bridgePiers, ...lowerBenches]) {
+    const w = p.w
+    c.beginPath()
+    c.moveTo(p.x - w / 2, p.z - 0.3)
+    c.lineTo(p.x + w / 2, p.z - 0.3)
+    const len = w > 2 ? 0.7 : 2.1
+    c.lineTo(p.x + w / 2 + len, p.z + len * 0.6)
+    c.lineTo(p.x + w / 2 + len, p.z + len * 0.6 + 0.45)
+    c.lineTo(p.x - w / 2 + len, p.z + len * 0.6 + 0.45)
+    c.lineTo(p.x - w / 2, p.z + 0.3)
+    c.fill()
+  }
+  // One silhouette per tree avoids accumulating opacity where lobes overlap.
+  for (const tree of plazaTrees) {
+    c.beginPath()
+    for (let j = 0; j < 23; j++) {
+      const a = j * 2.4,
+        r = 1.72 * Math.sqrt(j / 23)
+      const x = tree.x + 2.15 + Math.cos(a) * r,
+        z = tree.z + 1.25 + Math.sin(a) * r
+      c.moveTo(x, z)
+      c.ellipse(x, z, 0.87, 0.69, 0.34, 0, Math.PI * 2)
+    }
+    c.fillStyle = '#506599ad'
+    c.fill()
+  }
+  const map = new T.CanvasTexture(sheet)
+  map.channel = 1
+  map.repeat.set(1 / 128, 1 / 128)
+  map.offset.set(0.5, -0.25)
+  return map
 }
 
 // A painted sky, procedural cloud banks and a few drifting specks of light.

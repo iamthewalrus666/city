@@ -98,9 +98,11 @@ export function figure(role: Role, i: number) {
   // A flattened lower face, swept bangs and iris/eyelash layers.
   for (const s of [-1, 1]) {
     add(head, skinTone, 0.164 * s, 0.095, -0.012, 0.055, 0.087, 0.045)
-    add(head, 0xee927c, s * 0.098, 0.059, -0.166, 0.053, 0.017, 0.013, oval, -s * 0.03)
-    const eye = group(head, s * 0.071, 0.11, -0.182)
-    eye.rotation.y = -s * 0.17
+    const cheek = add(head, 0xf1a08d, s * 0.098, 0.059, -0.169, 0.045, 0.011, 0.006, oval)
+    cheek.rotation.y = -s * 0.43
+    const eye = group(head, s * 0.071, 0.11, -0.185)
+    eye.rotation.y = -s * 0.25
+    eye.scale.z = 0.43
     eyes.push(eye)
     add(eye, white, 0, 0, 0, 0.083, 0.067, 0.019)
     add(eye, 0x27162d, -s * 0.003, 0, -0.009, 0.055, 0.069, 0.01)
@@ -109,12 +111,13 @@ export function figure(role: Role, i: number) {
     add(eye, 0x201329, -s * 0.003, 0.004, -0.02, 0.025, 0.043, 0.007)
     add(eye, 0xfff8e2, -0.008, 0.012, -0.025, 0.016, 0.017, 0.008)
     add(eye, white, 0.011, -0.014, -0.023, 0.008, 0.008, 0.006)
-    add(head, 0x38182c, 0.073 * s, 0.139, -0.188, 0.093, 0.015, 0.019, oval, s * 0.12)
-    add(head, low, 0.118 * s, 0.141, -0.18, 0.029, 0.01, 0.011, oval, s * 0.46)
-    add(head, low, s * 0.076, 0.173, -0.178, 0.077, 0.011, 0.015, oval, s * 0.061)
+    add(eye, 0x38182c, 0.002 * s, 0.029, -0.022, 0.09, 0.014, 0.018, oval, s * 0.09)
+    add(eye, low, 0.042 * s, 0.033, -0.014, 0.023, 0.009, 0.012, oval, s * 0.46)
+    const brow = add(head, low, s * 0.076, 0.17, -0.18, 0.074, 0.009, 0.008, oval, s * 0.06)
+    brow.rotation.y = -s * 0.23
     if (girl) add(head, gold, s * 0.169, 0.054, -0.049, 0.016, 0.044, 0.014, oval)
   }
-  add(head, 0xcc7670, 0, 0.058, -0.189, 0.012, 0.012, 0.012)
+  add(head, 0xdc897c, 0, 0.058, -0.187, 0.009, 0.01, 0.009)
   const mouth = add(head, 0xa84555, 0, 0.015, -0.182, 0.048, 0.007, 0.011)
   add(head, hair, 0, 0.245, 0.018, 0.392, 0.315, 0.376)
   add(head, low, 0, 0.133, 0.081, 0.362, 0.301, 0.258)

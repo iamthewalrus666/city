@@ -118,6 +118,13 @@ try {
     })
     if (hero === 'girl') {
       await shot('platform', { x: 0, z: -93.4, time: 9 })
+      await shot('platform-sign', {
+        x: -5.4,
+        z: -90,
+        heading: -Math.PI / 2,
+        yaw: -Math.PI / 2,
+        time: 10,
+      })
       await shot('street', { x: -25, z: -129, heading: Math.PI / 2, yaw: Math.PI / 2, time: 11 })
     }
     await shot('stairs', { x: -8, z: 3.65, heading: Math.PI / 2, move: 65, time: 13 })

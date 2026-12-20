@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { panels } from './station-panels'
-import { celPaint, atmosphere, concourseTiles } from './station-light'
+import { celPaint, atmosphere, concourseTiles, lowerLightMap } from './station-light'
 import {
   Station,
   links,
@@ -1250,7 +1250,11 @@ export function buildStation(scene: T.Scene, sim: Station) {
       }
   })
   grey.wrapS = grey.wrapT = T.RepeatWrapping
-  const platformTiles = new T.MeshBasicMaterial({ map: grey })
+  const platformTiles = new T.MeshBasicMaterial({
+    map: grey,
+    lightMap: lowerLightMap(),
+    lightMapIntensity: 1.38*PI,
+  })
   for (const [i, b] of decks.entries()) {
     // The bay platforms overlap the cross passage for collision only.
     const trim = i === 3 || i === 8 || i === 9 || i === 10 ? 1.5 : i === 5 ? 2 : 0

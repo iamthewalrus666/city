@@ -123,6 +123,12 @@ export function panels() {
         const geom = new T.BufferGeometry()
         geom.setAttribute('position', new T.Float32BufferAttribute(q.vertices, 3))
         geom.setAttribute('uv', new T.Float32BufferAttribute(q.uv, 2))
+        if (material.lightMap) {
+          const floor: number[] = []
+          for (let i = 0; i < q.vertices.length; i += 3)
+            floor.push(q.vertices[i], -q.vertices[i + 2])
+          geom.setAttribute('uv1', new T.Float32BufferAttribute(floor, 2))
+        }
         geom.setIndex(q.indices)
         const mesh = new T.Mesh(geom, material)
         mesh.matrixAutoUpdate = false
