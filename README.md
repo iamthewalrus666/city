@@ -100,6 +100,7 @@ Node.js 24 で `npm ci`、`npm run dev` の順に実行します。`npm run buil
 - npm test でシミュレーションとPC・タッチ環境のブラウザテストを実行します。先にビルドしてください。Chromium は /usr/bin/chromium を使用します。別の場所では環境変数 CHROME に実行ファイルのパスを指定できます。
 - `node station-train-test.mjs` で開閉と乗降の判定、`node station-train-browser.mjs` でゲーム開始から階段、乗降、ホームに戻るまでを確認します。両方とも `npm test` に含まれます。
 - `npm run views` で両主人公と駅の比較画像を `scratch/views` に保存します。`npm run benchmark` は経路探索、`npm run profile` はブラウザの4場面を計測します。
+- `CHECK_HAIR=1 SHOTS=scratch/hair npm run views` で両主人公の髪のハイライトを一時的に消してから戻し、静止時と走行時の計12画面で元の色が再現されることを確かめます。
 
 追加の WebKit テストは Playwright の WebKit を用意してから `node webkit-pad-test.mjs` で実行できます。
 
