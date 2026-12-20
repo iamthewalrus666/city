@@ -122,6 +122,22 @@ try {
     assert.ok(await checkRouteLayout(), 'Scrolled destination obscured at ' + width)
     await tap('route-clear')
     await tap('route-return')
+    await tap('freeze')
+    const menuFits = await page.evaluate(() => {
+      const dialog = document.querySelector('#station-dialog')
+      const box = dialog.getBoundingClientRect()
+      return (
+        dialog.scrollHeight <= dialog.clientHeight + 1 &&
+        ['directions', 'quality-settings', 'restart', 'select', 'continue'].every((id) => {
+          const r = document.getElementById(id).getBoundingClientRect()
+          return r.width > 0 && r.height > 0 && r.left >= box.left && r.right <= box.right &&
+            r.top >= box.top && r.bottom <= box.bottom
+        })
+      )
+    })
+    await shoot('pause' + width)
+    assert.ok(menuFits, 'Pause menu clipped at ' + width)
+    await tap('continue')
     console.log(width, height, 'map pin, lift preference, route cancellation, menu OK')
   }
   await page.setViewportSize({ width: 844, height: 390 })
