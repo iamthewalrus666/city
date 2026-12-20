@@ -39,6 +39,17 @@ export async function verify(mobile) {
     }
     const shot = (name) =>
       page.screenshot({ path: '/tmp/astra-' + (mobile ? 'm' : 'p') + '-' + name + '.png' })
+    const chooseJob = async (name) => {
+      // The dialog's deferred close handler clears held keys and the touch stick.
+      await page.evaluate(() => {
+        window.jobReady = false
+        document.getElementById('menu').addEventListener('close', () => (window.jobReady = true), {
+          once: true,
+        })
+      })
+      await tap(`[data-job="${name}"]`)
+      await page.waitForFunction(() => window.jobReady, null, { polling: 10 })
+    }
     const run = (n) =>
       page.evaluate((n) => {
         window.t ??= performance.now()
@@ -97,7 +108,7 @@ export async function verify(mobile) {
     await tap('[aria-label="紫"]')
     assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('astra.v2')).paints[0]), 5)
     await tap('#jobs')
-    await tap('[data-job="delivery"]')
+    await chooseJob('delivery')
     await run(1)
     if (mobile) {
       const r = await page.locator('#stick').boundingBox()
@@ -121,7 +132,7 @@ export async function verify(mobile) {
     if (mobile) await touch('touchEnd')
     else await page.keyboard.up('w')
     await tap('#pause')
-    await tap('[data-job="fight"]')
+    await chooseJob('fight')
     await run(21)
     await shot('fight')
     for (let i = 0; i < 4; i++) {
@@ -131,7 +142,7 @@ export async function verify(mobile) {
     }
     assert.match(await page.innerText('#quest'), /残り 2 人/)
     await tap('#pause')
-    await tap('[data-job="free"]')
+    await chooseJob('free')
     await run(1)
     if (mobile) {
       await tap('#magic')
