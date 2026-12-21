@@ -61,17 +61,8 @@ export function activities(scene: T.Scene, sim: Station, guide: Guide, release: 
   const race = new Race(ledger)
   const market = new Market(ledger, race)
   const raceScreen = raceView(scene, sim, race, ledger)
-  const dash = $('dash')
+  const pad = $('pad')
   const stamina = $('stamina')
-  let sprint = false
-  const dashStop = () => {
-    sprint = false
-    dash.setAttribute('aria-pressed', 'false')
-  }
-  dash.onclick = () => {
-    sprint = !sprint
-    dash.setAttribute('aria-pressed', String(sprint))
-  }
   const markers = jobMarkers(scene, sim, jobsBoard)
   const notebook = $('station-notes') as HTMLDialogElement
   const body = $('note-body')
@@ -299,8 +290,9 @@ export function activities(scene: T.Scene, sim: Station, guide: Guide, release: 
       : undefined
     stamina.style.transform = 'scaleX(' + sim.stamina / 100 + ')'
     stamina.classList.toggle('empty', sim.exhausted)
-    dash.style.setProperty('--energy', sim.stamina * 3.6 + 'deg')
-    dash.classList.toggle('tired', sim.exhausted)
+    pad.style.setProperty('--energy', sim.stamina * 3.6 + 'deg')
+    pad.classList.toggle('sprinting', sim.sprinting)
+    pad.classList.toggle('tired', sim.exhausted)
     text($('note-balance'), amount(ledger.data.money))
     const j = jobsBoard.job,
       t = jobsBoard.target
@@ -342,13 +334,11 @@ export function activities(scene: T.Scene, sim: Station, guide: Guide, release: 
   return {
     photos,
     paused: () => notebook.open,
-    dashStop,
     reset: () => {
       photos.leave()
       jobsBoard.cancel()
       race.cancel()
       guide.cancel()
-      dashStop()
     },
     key(e: KeyboardEvent) {
       if (photos.key(e)) return true
@@ -373,7 +363,7 @@ export function activities(scene: T.Scene, sim: Station, guide: Guide, release: 
     advance(dt: number, f: number, b: number, boost: boolean) {
       const freeze = race.state === 'count' || photos.active
       const chasing = sim.phase === 'pursuit'
-      sim.step(dt, freeze ? 0 : f, freeze ? 0 : b, !freeze && (boost || sprint), market.recovery)
+      sim.step(dt, freeze ? 0 : f, freeze ? 0 : b, !freeze && boost, market.recovery)
       if (chasing && sim.phase === 'caught') {
         search.capture()
         guide.cancel()
@@ -383,10 +373,7 @@ export function activities(scene: T.Scene, sim: Station, guide: Guide, release: 
       race.tick(sim, dt)
       if (old !== race.checkpoint) {
         if (race.checkpoint) route(race.checkpoint)
-        else {
-          guide.cancel()
-          dashStop()
-        }
+        else guide.cancel()
       }
       jobsBoard.step(sim, dt)
     },

@@ -63,7 +63,9 @@ export async function playtest(
       )
   }
   const input = touch && engine === 'chromium' ? await p.context().newCDPSession(p) : null
-  const move = async (str) => {
+  const move = async (str, sprint = false) => {
+    const reach = sprint ? 0.425 : 0.27
+    if (sprint && !input) await p.keyboard.down('Shift')
     for (const cmd of str.split(' ')) {
       const [keys, steps] = cmd.split(':')
       const combo = keys.length > 3 ? [keys] : [...keys]
@@ -75,7 +77,7 @@ export async function playtest(
         await input.send('Input.dispatchTouchEvent', {
           type: 'touchStart',
           touchPoints: [
-            { x: r.x + r.width * (0.5 + 0.425 * u), y: r.y + r.height * (0.5 + 0.425 * v) },
+            { x: r.x + r.width * (0.5 + reach * u), y: r.y + r.height * (0.5 + reach * v) },
           ],
         })
         await tick(+steps)
@@ -86,6 +88,7 @@ export async function playtest(
         for (const k of combo) await p.keyboard.up(k)
       }
     }
+    if (sprint && !input) await p.keyboard.up('Shift')
   }
   const resize = async (width, height) => {
     await p.setViewportSize({ width, height })

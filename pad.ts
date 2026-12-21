@@ -1,11 +1,13 @@
 type Contact = { clientX: number; clientY: number }
-export function bindPad(stick: HTMLElement) {
+export function bindPad(stick: HTMLElement, outerSprint = false) {
   const knob = stick.querySelector('i')!
   let pointer: number | null = null,
     touch: number | null = null
   let originX = 0,
     originY = 0,
     radius = 0,
+    width = 0,
+    sprint = false,
     axisX = 0,
     axisY = 0
   stick.classList.add('thumbpad')
@@ -16,6 +18,7 @@ export function bindPad(stick: HTMLElement) {
   }
   function clear() {
     pointer = touch = null
+    sprint = false
     axisX = axisY = 0
     knob.style.transform = ''
     stick.classList.remove('held')
@@ -24,6 +27,9 @@ export function bindPad(stick: HTMLElement) {
     const dx = p.clientX - originX,
       dy = p.clientY - originY
     const length = Math.hypot(dx, dy)
+    // Leave a full walking band before the arrows. Separate thresholds avoid
+    // flickering between speeds while the thumb turns along the rim.
+    sprint = outerSprint && length >= width * (sprint ? 0.29 : 0.35)
     const dead = 2
     // Use identical vectors for the knob and locomotion. Full travel takes a short thumb stroke.
     const strength = Math.min(1, Math.max(0, (length - dead) / (radius * 0.78 - dead)))
@@ -39,7 +45,8 @@ export function bindPad(stick: HTMLElement) {
       cy = r.top + r.height / 2
     radius = (Math.min(stick.clientWidth, stick.clientHeight) - knob.offsetWidth) / 2
     // Thumb on the disc: relative drag. On the arrow ring: absolute direction, even on a hold.
-    const ring = Math.hypot(p.clientX - cx, p.clientY - cy) >= r.width * 0.32
+    width = r.width
+    const ring = Math.hypot(p.clientX - cx, p.clientY - cy) >= width * (outerSprint ? 0.24 : 0.32)
     originX = ring ? cx : p.clientX
     originY = ring ? cy : p.clientY
     stick.classList.add('held')
@@ -103,6 +110,9 @@ export function bindPad(stick: HTMLElement) {
   stick.oncontextmenu = (e) => e.preventDefault()
   return {
     clear,
+    get sprint() {
+      return sprint
+    },
     get x() {
       return axisX
     },

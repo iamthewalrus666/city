@@ -666,6 +666,8 @@ const walkers = [pt(-5, -9), pt(4.8, -10), pt(-5, 9), pt(6, 10)]
 export const kickDuration = 0.65,
   kickContact = 0.27
 export function stepLength(speed: number) {
+  // Lengthen the stride at sprint speed instead of cycling the legs nine times per second.
+  if (speed > 4.3) return 1.1 + 0.7 * min(1, (speed - 4.3) / 5.7)
   return 0.62 + 0.48 * min(1, max(0, (speed - 1.12) / 3.18))
 }
 export class Station {
@@ -1079,7 +1081,7 @@ export class Station {
       !inCoach(p) &&
       !this.train.returning &&
       !(zone(p) === 12 && abs(p.x - car.doorX) < 1.6 && p.z < car.screen + 1.7)
-    const limit = boost ? 7.15 : 4.3
+    const limit = boost ? 10 : 4.3
     const speed = limit / max(1, input)
     let dx = (side * cos(this.camera) - forward * sin(this.camera)) * speed
     let dz = -(forward * cos(this.camera) + side * sin(this.camera)) * speed

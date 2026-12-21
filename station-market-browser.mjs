@@ -31,10 +31,7 @@ await playtest(
     assert.match(await p.innerText('[data-use]'), /外す/)
     await shot('equipped')
     await close()
-    if (touch) await tap('#dash')
-    else await p.keyboard.down('Shift')
-    await move('w:20')
-    if (!touch) await p.keyboard.up('Shift')
+    await move('w:14', true)
     await shot('sprint')
     await interact()
     assert.match(await p.innerText('.note-detail'), /わらび/)
@@ -43,7 +40,7 @@ await playtest(
     assert(await p.isDisabled('[data-buy]'))
     await shot('snack')
     await tap('[data-use]')
-    assert.match(await p.innerText('.stock-status'), /スタミナ回復.*9[56]/)
+    assert.match(await p.innerText('.stock-status'), /スタミナ回復.*63.*100/)
     await shot('recovered')
     await close()
     await start()
@@ -90,5 +87,5 @@ await playtest(
       assert(fit, 'layout ' + w)
     }
   },
-  { touch },
+  { touch, seed: true },
 )

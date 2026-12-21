@@ -73,8 +73,8 @@ try {
       if (touch) {
         const [dx, dy] = { w: [0, -1], a: [-1, 0], s: [0, 1], d: [1, 0] }[key]
         const r = await page.locator('#pad').boundingBox()
-        const x = r.x + r.width * (0.5 + dx * 0.4),
-          y = r.y + r.height * (0.5 + dy * 0.4)
+        const x = r.x + r.width * (0.5 + dx * 0.27),
+          y = r.y + r.height * (0.5 + dy * 0.27)
         await client.send('Input.dispatchTouchEvent', {
           type: 'touchStart',
           touchPoints: [{ x, y }],
@@ -96,7 +96,6 @@ try {
           'note-open',
           'note-active',
           'near-action',
-          'dash',
           'photo-start',
           'plan',
           'where',

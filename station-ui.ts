@@ -123,7 +123,7 @@ export function initStation(tone: Sound) {
     $('station-heading').textContent = hud.hidden ? '操作方法' : '西宮北口駅'
     $('directions').innerHTML =
       (mobile
-        ? '左の丸で移動、「走る」で加速。スワイプで視点を回し、◎で正面に戻します。パンチとキックは右下。<br><br>駅ノートから依頼、レース、お店、写真帳、手配度へ。金色のボタンで受け渡しや隠れる操作ができます。カメラの絵で撮影。'
+        ? '左のスティックを軽く倒すと歩き、外周まで倒すと全力で走ります。スワイプで視点を回し、◎で正面に戻します。パンチとキックは右下。<br><br>駅ノートから依頼、レース、お店、写真帳、手配度へ。金色のボタンで受け渡しや隠れる操作ができます。カメラの絵で撮影。'
         : 'WASD 移動、Shift 全力、ドラッグ・左右キーで視点変更。J か左クリックでパンチ、K でキック。Esc で中断。<br><br>N で駅ノート。依頼、レース、お店、写真帳、手配度を選べます。E で受け渡しや隠れる操作、C でカメラ、Z で倍率、E で撮影。') +
       '<br><br>右上の地図で行き先を選び、金の矢印をたどります。青は階段、緑は一方通行のエスカレーター。エレベーターは' +
       (mobile ? '行先をタップ。' : 'F。地図は M。') +
@@ -172,8 +172,7 @@ export function initStation(tone: Sound) {
     const station = buildStation(scene, sim)
     const effects = actionEffects(scene, sim)
     const pose = crowd(scene, sim, choice, station.shadow)
-    let dashStop = () => {}
-    const pad = bindPad($('pad')),
+    const pad = bindPad($('pad'), true),
       keys = new Set<string>()
     const plan = $('plan') as HTMLCanvasElement
     let full = false,
@@ -185,7 +184,6 @@ export function initStation(tone: Sound) {
       pad.clear()
       keys.clear()
       view = -1
-      dashStop()
     }
     const floorButton = $('plan-floor')
     const atlas = new Atlas()
@@ -199,7 +197,6 @@ export function initStation(tone: Sound) {
     }
     const controls = atlas.bind(plan, sim, navigation.guide, drawPlan, () => full)
     const play = activities(scene, sim, navigation.guide, release)
-    dashStop = play.dashStop
     floorButton.onclick = () => {
       atlas.reset(!atlas.down)
       controls.render()
@@ -366,7 +363,7 @@ export function initStation(tone: Sound) {
           min(1 / 60, step),
           press('KeyW') - press('KeyS') + pad.y,
           press('KeyD') - press('KeyA') + pad.x,
-          keys.has('ShiftLeft') || keys.has('ShiftRight'),
+          pad.sprint || keys.has('ShiftLeft') || keys.has('ShiftRight'),
         )
       const simulationMs = simStart ? performance.now() - simStart : 0
       navigation.update(play.photos.active)

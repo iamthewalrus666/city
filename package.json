@@ -1,9 +1,9 @@
 {
   "name": "astra-city",
-  "version": "5.0.0",
+  "version": "5.0.1",
   "description": "ASTRA CITY / 西宮北口駅",
   "scripts": {
-    "test": "npm run sim && node station-browser.mjs && node station-guide-browser.mjs && node station-atlas-browser.mjs && node station-jobs-browser.mjs && node station-race-browser.mjs && node station-market-browser.mjs && node station-photo-browser.mjs && node station-search-browser.mjs && node station-train-browser.mjs && node test.mjs && node mobile-test.mjs && node movement-test.mjs",
+    "test": "npm run sim && node station-sprint-browser.mjs && node station-browser.mjs && node station-guide-browser.mjs && node station-atlas-browser.mjs && node station-jobs-browser.mjs && node station-race-browser.mjs && node station-market-browser.mjs && node station-photo-browser.mjs && node station-search-browser.mjs && node station-train-browser.mjs && node test.mjs && node mobile-test.mjs && node movement-test.mjs",
     "dev": "vite",
     "build": "vite build && node bundle.mjs",
     "check": "tsc",

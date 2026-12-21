@@ -36,7 +36,6 @@ await playtest(
           : [
               '#note-open',
               '#photo-start',
-              '#dash',
               '#pad',
               '#turn',
               '#kick',
@@ -78,12 +77,11 @@ await playtest(
     for (const [w, h] of sizes) {
       await resize(w, h)
       await check('free')
-      await tap('#dash')
-      assert.equal(await p.getAttribute('#dash', 'aria-pressed'), 'true')
+      await tap('#pad')
+      assert(!(await p.locator('#pad.held').count()))
       await tap('#freeze')
       assert(await p.isVisible('#station-dialog'))
       await tap('#continue')
-      assert.equal(await p.getAttribute('#dash', 'aria-pressed'), 'false')
       await tap('#note-open')
       assert.deepEqual(
         await p.locator('[data-section]').evaluateAll((els) => els.map((el) => el.dataset.section)),
@@ -107,10 +105,6 @@ await playtest(
       for (const [w, h] of sizes) {
         await resize(w, h)
         await check(stage)
-        await tap('#dash')
-        assert.equal(await p.getAttribute('#dash', 'aria-pressed'), 'true')
-        await tap('#dash')
-        assert.equal(await p.getAttribute('#dash', 'aria-pressed'), 'false')
         await shot(stage + w)
       }
       if (stage === 'pickup') {

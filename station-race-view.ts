@@ -63,7 +63,7 @@ export function raceView(scene: T.Scene, sim: Station, race: Race, ledger: Ledge
       <div class="note-meta"><b>自己ベスト</b><strong>${best ? medal(c, best.ms) + '　' + timeText(best.ms) : '—'}</strong></div>
       <h3>${c.title}</h3><p>${c.hint}</p>
       <p class="note-perk">金 ${c.gold}秒以内　銀 ${c.silver}秒以内　銅 5分以内</p>
-      <p>金色の輪を順に通過。Shift 長押し、または「走る」で加速。水色の姿が自己ベストです。</p>
+      <p>金色の輪を順に通過。スティックを外周まで倒すか、Shift 長押しで加速。水色の姿が自己ベストです。</p>
       <ol class="note-steps">${c.path.map((p, i) => `<li class="${race.course === c && race.index === i ? 'now' : ''}"><i>${i === 0 ? '発' : i === c.path.length - 1 ? '着' : i}</i><div><b>${placeName(p)}</b><small>${lower(p) ? '1F' : '2F'}${i && best ? '　' + timeText(best.splits[i - 1]) : ''}</small></div></li>`).join('')}</ol>
       <small class="note-help">初完走はメダルに応じて ¥400〜800。自己ベスト更新で ¥120。事件が起きると中断します。</small>
       </article><div class="note-buttons">${race.course ? '<button class="note-quiet" data-stop-race>中止</button><button class="note-cta" data-run>コースへ戻る</button>' : '<button class="note-cta" data-run>コースを選ぶ　→</button>'}</div></section>`

@@ -27,10 +27,7 @@ await playtest(
       if (repeat) {
         await move('a:3')
         await shot('ghost')
-        if (touch) await tap('#dash')
-        else await p.keyboard.down('Shift')
-        await move('a:37')
-        if (!touch) await p.keyboard.up('Shift')
+        await move('a:27', true)
       } else await move('a:64')
       await shot(repeat ? 'gold' : 'silver')
       console.log(await p.textContent('#news'))

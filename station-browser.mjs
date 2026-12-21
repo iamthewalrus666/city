@@ -102,10 +102,10 @@ try {
       const moved = async (i) =>
         page.waitForFunction((i) => window.dragCount >= i, i, { polling: 15, timeout: 3000 })
       await touch('touchStart', { x: x + 8, y: y + 8 })
-      await touch('touchMove', { x: x + 53, y: y + 8 })
+      await touch('touchMove', { x: x + 8 + r.width * 0.27, y: y + 8 })
       await moved(1)
       await run(5)
-      await touch('touchMove', { x: x + 8, y: y - 40 })
+      await touch('touchMove', { x: x + 8, y: y + 8 - r.width * 0.27 })
       await moved(2)
       await run(3)
       await touch('touchEnd')
@@ -206,7 +206,7 @@ try {
         await client.send('Input.dispatchTouchEvent', {
           type: 'touchStart',
           touchPoints: [
-            { x: r.x + r.width * (0.5 + 0.4 * x), y: r.y + r.height * (0.5 + 0.4 * y) },
+            { x: r.x + r.width * (0.5 + 0.27 * x), y: r.y + r.height * (0.5 + 0.27 * y) },
           ],
         })
         await page.waitForFunction(
