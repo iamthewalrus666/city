@@ -1,7 +1,9 @@
 import { chromium } from 'playwright'
-import { readFileSync } from 'node:fs'
+import { mkdirSync, readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 export async function verify(mobile) {
+  const shots = process.env.SHOTS || 'scratch/classic'
+  mkdirSync(shots, { recursive: true })
   const browser = await chromium.launch({
     executablePath: process.env.CHROME || '/usr/bin/chromium',
     args: ['--no-sandbox', '--enable-unsafe-swiftshader'],
@@ -26,6 +28,7 @@ export async function verify(mobile) {
     await page.addInitScript(() => {
       window.requestAnimationFrame = (f) => (window.nextFrame = f)
     })
+    await page.context().setOffline(true)
     await page.goto('http://astra.test/#classic')
     const tap = async (sel) => {
       const el = page.locator(sel)
@@ -37,8 +40,13 @@ export async function verify(mobile) {
       if (mobile) await page.touchscreen.tap(x, y)
       else await page.mouse.click(x, y)
     }
+    // Software WebGL may still be drawing a batch of frames when the
+    // screenshot is requested. Keep the normal input and assertion timeouts.
     const shot = (name) =>
-      page.screenshot({ path: '/tmp/astra-' + (mobile ? 'm' : 'p') + '-' + name + '.png' })
+      page.screenshot({
+        path: shots + '/astra-' + (mobile ? 'm' : 'p') + '-' + name + '.png',
+        timeout: 120000,
+      })
     const chooseJob = async (name) => {
       // The dialog's deferred close handler clears held keys and the touch stick.
       await page.evaluate(() => {

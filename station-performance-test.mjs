@@ -25,7 +25,7 @@ for (const target of [30, 60]) {
 }
 let count = 0
 for (let z = -154; z <= 60; z += 0.5)
-  for (let x = -45; x <= 50; x += 0.5) {
+  for (let x = -66; x <= 66; x += 0.5) {
     const p = pt(x, z)
     assert.equal(walkCell(p), clear(p), 'grid mismatch at ' + x + ',' + z)
     count++

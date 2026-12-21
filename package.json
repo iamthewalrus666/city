@@ -1,16 +1,18 @@
 {
   "name": "astra-city",
-  "version": "4.4.1",
-  "description": "",
+  "version": "5.0.0",
+  "description": "ASTRA CITY / 西宮北口駅",
   "scripts": {
-    "test": "npm run sim && node station-browser.mjs && node station-guide-browser.mjs && node station-train-browser.mjs && node test.mjs && node mobile-test.mjs && node movement-test.mjs",
+    "test": "npm run sim && node station-browser.mjs && node station-guide-browser.mjs && node station-atlas-browser.mjs && node station-jobs-browser.mjs && node station-race-browser.mjs && node station-market-browser.mjs && node station-photo-browser.mjs && node station-search-browser.mjs && node station-train-browser.mjs && node test.mjs && node mobile-test.mjs && node movement-test.mjs",
     "dev": "vite",
     "build": "vite build && node bundle.mjs",
     "check": "tsc",
-    "sim": "node simulation-test.mjs && node station-test.mjs && node station-performance-test.mjs && node station-routes-test.mjs && node station-people-test.mjs && node station-motion-test.mjs && node station-crowd-test.mjs && node station-train-test.mjs",
+    "sim": "node simulation-test.mjs && node station-test.mjs && node district-test.mjs && node station-jobs-test.mjs && node station-race-test.mjs && node station-market-test.mjs && node station-photo-test.mjs && node station-search-test.mjs && node station-performance-test.mjs && node station-routes-test.mjs && node station-people-test.mjs && node station-motion-test.mjs && node station-crowd-test.mjs && node station-train-test.mjs",
     "views": "node station-visual.mjs",
     "benchmark": "node station-benchmark.mjs",
-    "profile": "node station-profile.mjs"
+    "profile": "node station-profile.mjs",
+    "tour": "node station-photo-tour.mjs",
+    "journeys": "node station-errands-tour.mjs && node station-long-races.mjs"
   },
   "keywords": [],
   "author": "",

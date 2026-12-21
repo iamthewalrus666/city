@@ -1,6 +1,8 @@
 import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { mkdirSync, readFileSync } from 'node:fs'
+const shots = process.env.SHOTS || 'scratch/guide'
+mkdirSync(shots, { recursive: true })
 const browser = await chromium.launch({
   executablePath: process.env.CHROME || '/usr/bin/chromium',
   args: ['--no-sandbox', '--enable-unsafe-swiftshader'],
@@ -24,6 +26,7 @@ try {
       body: readFileSync(process.env.GAME_HTML || 'AstraCity.html'),
     }),
   )
+  await page.context().setOffline(true)
   await page.goto('http://astra.test/')
   const tap = (id) => page.tap('#' + id, { force: true })
   const tick = async (n = 1) => {
@@ -36,7 +39,7 @@ try {
         Math.min(4, n - i),
       )
   }
-  const shoot = (name) => page.screenshot({ path: '/tmp/nav-' + name + '.png' })
+  const shoot = (name) => page.screenshot({ path: shots + '/nav-' + name + '.png' })
   await tap('play')
   await tick()
   for (const [width, height] of [

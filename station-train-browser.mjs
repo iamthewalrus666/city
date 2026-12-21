@@ -5,7 +5,7 @@ import { readFileSync, mkdirSync } from 'node:fs'
 import { chromium } from 'playwright'
 
 const file = process.env.GAME_HTML || 'AstraCity.html'
-const shots = process.env.SHOTS || '/tmp/astra-train'
+const shots = process.env.SHOTS || 'scratch/train'
 const version = JSON.parse(readFileSync('package.json', 'utf8')).version
 mkdirSync(shots, { recursive: true })
 const browser = await chromium.launch({
@@ -93,6 +93,11 @@ try {
         const on = box('train-info')
         const check = [
           'pad',
+          'note-open',
+          'note-active',
+          'near-action',
+          'dash',
+          'photo-start',
           'plan',
           'where',
           'freeze',

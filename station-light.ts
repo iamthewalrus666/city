@@ -1,3 +1,4 @@
+import { districtProps, streetProps, upperTrees, flowerBeds } from './district.ts'
 import * as T from 'three'
 import {
   pillars,
@@ -16,9 +17,17 @@ import {
 
 // One lighting pass on mobile. Use world space so the sun and cool bounce
 // light stay put when the player turns or a train passes.
-export function celPaint(kind: 'station' | 'character' | 'hair' = 'station') {
+export function celPaint(kind: 'station' | 'character' | 'hair' | 'well' = 'station') {
   return new T.ShaderMaterial({
-    defines: kind === 'station' ? {} : kind === 'hair' ? { CHARACTER: 1, HAIR: 1 } : { CHARACTER: 1 },
+    uniforms: kind === 'well' ? { runner: { value: new T.Vector3() } } : {},
+    defines:
+      kind === 'station'
+        ? {}
+        : kind === 'well'
+          ? { WELL: 1 }
+          : kind === 'hair'
+            ? { CHARACTER: 1, HAIR: 1 }
+            : { CHARACTER: 1 },
     vertexShader: `
       varying vec3 base, wn, wp;
       #ifdef HAIR
@@ -44,10 +53,27 @@ export function celPaint(kind: 'station' | 'character' | 'hair' = 'station') {
       }`,
     fragmentShader: `
       varying vec3 base,wn,wp;
+      #ifdef WELL
+        uniform vec3 runner;
+      #endif
       #ifdef HAIR
         varying vec3 tint, strand;
       #endif
       void main(){
+        #ifdef WELL
+          // Only cut away the guard in front of the runner, never the steps
+          // behind them. Screen-door shading keeps opaque depth ordering.
+          if(wp.y>0. && runner.y>0.5) {
+            vec3 ray=runner-cameraPosition;
+            float u=dot(wp.xz-cameraPosition.xz,ray.xz)/max(.01,dot(ray.xz,ray.xz));
+            if(u>0. && u<1.) {
+              vec3 diff=(wp-cameraPosition-u*ray)/max(u,.18);
+              float d=length(diff*vec3(1.90,.89,1.90));
+              float grain=fract(dot(floor(gl_FragCoord.xy),vec2(.75487766,.56984029)));
+              if(grain>smoothstep(.72,1.45,d))discard;
+            }
+          }
+        #endif
         vec3 pigment=base;
         #ifdef HAIR
           float x=abs(strand.x);
@@ -131,6 +157,17 @@ export function concourseTiles(tile: T.Texture) {
     c.ellipse(p.x + 1.78, p.z - Math.sign(p.z) * 0.56 + 1.02, 1.68, 1.55, 0.34, 0, 2 * Math.PI)
     c.fill()
   }
+  for (const p of districtProps) {
+    const tree = upperTrees.includes(p)
+    cast(p.x, p.z, p.w, p.d, tree ? 1.9 : flowerBeds.includes(p) ? 0.95 : 0.67)
+    if (tree) {
+      c.beginPath()
+      c.ellipse(p.x + 2.46, p.z + 1.44, 2.1, 1.68, 0.34, 0, 2 * Math.PI)
+      c.fill()
+    }
+  }
+  for (let x = 50; x <= 64; x += 3) cast(x, -26, 0.14, 23.75, 5.9)
+  for (let z = 39; z <= 53; z += 1.35) cast(55, z, 6, 0.24, 3.6)
   const mask = new T.CanvasTexture(a)
   return new T.ShaderMaterial({
     uniforms: { tile: { value: tile }, shade: { value: mask } },
@@ -154,7 +191,7 @@ export function concourseTiles(tile: T.Texture) {
         float muntin=smoothstep(.424,.495,max(grille.x,grille.y));
         float shape=texture2D(shade,vec2(p.x+64.,76.-p.y)/128.).a;
         float skyLight=aperture*(1.-muntin*.7)*(1.-shape);
-        float bridge=smoothstep(23.,29.,abs(p.y))*(1.-smoothstep(7.,11.,abs(p.x-13.))*.22);
+        float bridge=max(smoothstep(36.,48.,abs(p.x)),smoothstep(23.,29.,abs(p.y)))*(1.-smoothstep(7.,11.,abs(p.x-13.))*.22);
         vec3 paint=texture2D(tile,p*.2).rgb;
         vec3 rgb=paint*mix(vec3(.43,.51,.72),vec3(1.16,1.05,.88),skyLight);
         rgb+=paint*vec3(.39,.32,.23)*bridge*(1.-shape);
@@ -218,7 +255,7 @@ export function lowerLightMap() {
   }
   c.fillStyle = '#37497566'
   const posts = lowerColumns.map((p) => ({ ...p, w: 0.66 }))
-  for (const p of [...posts, ...bridgePiers, ...lowerBenches]) {
+  for (const p of [...posts, ...bridgePiers, ...lowerBenches, ...streetProps]) {
     const w = p.w
     c.beginPath()
     c.moveTo(p.x - w / 2, p.z - 0.3)

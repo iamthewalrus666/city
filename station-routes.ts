@@ -16,6 +16,8 @@ import {
   line,
   progress,
   run,
+  shops,
+  lowerShops,
 } from './station.ts'
 import { inCoach, landing2, car } from './station-train.ts'
 
@@ -25,11 +27,41 @@ function place(
   detail: string,
   x: number,
   z: number,
-  group: 'line' | 'gate' | 'city' | 'arrive' | 'hall',
+  group: 'line' | 'gate' | 'city' | 'arrive' | 'hall' | 'shop',
   badge: string,
 ) {
   return { id, name, detail, ...pt(x, z), group, badge }
 }
+// Stop on the customer side. Four counters have an escalator or a column
+// directly in front and are approached just to the side of it.
+const shopDoors = [...shops, ...lowerShops].map((b, i) => {
+  const x = b.x + (b.front === 'E' ? 1 : b.front === 'W' ? -1 : 0) * (b.w / 2 + 1.1)
+  const z = b.z + (b.front === 'S' ? 1 : b.front === 'N' ? -1 : 0) * (b.d / 2 + 1.1)
+  const approach: Record<number, number[]> = {
+    0: [-26.5, -8],
+    3: [-15.75, -10],
+    4: [-18.5, -7],
+    5: [-18.5, 4.5],
+  }
+  const [u, v] = approach[i] ?? [x, z]
+  const name =
+    b.en === 'LAWSON' ? b.name + [' 西', ' 北', ' 1F'][i === 3 ? 0 : i === 10 ? 1 : 2] : b.name
+  return place(
+    'shop' + (i + 1),
+    name,
+    i >= shops.length
+      ? '宝塚方面'
+      : i === 10 || i === 11
+        ? '北改札外'
+        : i === 13
+          ? '南改札外'
+          : '中央コンコース',
+    u,
+    v,
+    'shop',
+    String(i + 1),
+  )
+})
 export const places = [
   place('clock', 'カリヨンの鐘', '中央コンコース', 0, 5.5, 'hall', '◆'),
   place('1', '神戸三宮', '1号線・乗車', 0, -89, 'line', '1'),
@@ -47,15 +79,27 @@ export const places = [
   place('sw', '南西口', 'バスのりば', -12, -65, 'city', 'SW'),
   place('foyer', '南東口', '駅前広場', 39, -77, 'city', 'SE'),
   place('crossing', '南踏切', '自由通路', 11.8, -68, 'city', '踏'),
-  place('acta', 'アクタ西宮', '北東口連絡デッキ', 42, -26, 'city', 'NE'),
-  place('gardens', 'ガーデンズ', '東側連絡デッキ', 42, 22, 'city', '東'),
-  place('arts', '芸術文化センター', '南側連絡デッキ', -35, 28, 'city', '西'),
+  place('acta', 'アクタ西宮', '北東口・時計回廊', 55.5, -26, 'city', 'NE'),
+  place('gardens', 'ガーデンズ', '東口・噴水の庭', 53, 23, 'city', '庭'),
+  place('arts', '芸術文化センター', '南西・音楽広場', -48, 28, 'city', '楽'),
+  place('walk', '空中遊歩道', '南東改札と噴水の庭を結ぶ道', 55, 46, 'city', '空'),
+  place('library', '街の本棚', 'アクタ・時計回廊', 54, -21, 'city', '本'),
+  place('taxi', 'タクシー乗り場', '甲風園方面', -32, -135, 'city', '車'),
+  place('bus', 'バス乗り場 1', '南西口', -26, -63, 'city', 'バ'),
+  place('cycle', '駐輪場', '南東口', 36, -68, 'city', '輪'),
   place('wc2', 'お手洗い', '西側通路', -24, -2, 'hall', 'WC'),
   place('wc1', 'お手洗い', '宝塚方面', 25.25, -118.2, 'hall', 'WC'),
+  place('pass', '定期券うりば', 'カリヨン東側', 7.25, 0, 'hall', '定'),
+  place('info', 'ごあんない', '東改札内', 14.25, 23, 'hall', '案'),
+  place('staff', '有人改札', '北改札内', 5, -22.75, 'hall', '人'),
+  place('locker', 'コインロッカー', '北改札外', 6, -26.75, 'hall', '鍵'),
+  place('ticketS', '南 きっぷうりば', '南改札外', -10.5, 33, 'hall', '券'),
+  place('ticketE', '東 きっぷうりば', '東改札外', 33, 24, 'hall', '券'),
   place('arr1', '1号線 降車側', '降車専用', 0, -78, 'arrive', '1'),
   place('arr4', '4号線 降車側', '降車専用', 0, -113, 'arrive', '4'),
   place('arr6', '6号線 降車側', '降車専用', 21, -146, 'arrive', '6'),
   place('arr7', '7号線 降車側', '降車専用', -11, -146, 'arrive', '7'),
+  ...shopDoors,
 ]
 export type Place = (typeof places)[number]
 export const placeName = (p: Place) => (p.group === 'line' ? p.badge + '号線　' + p.name : p.name)
@@ -254,7 +298,11 @@ export class Directions {
       const link = p.stair
       const s = progress(p, link)
       const options =
-        link.kind === 'up' ? [link.entry] : link.kind === 'down' ? [link.exit] : [link.entry, link.exit]
+        link.kind === 'up'
+          ? [link.entry]
+          : link.kind === 'down'
+            ? [link.exit]
+            : [link.entry, link.exit]
       let best: Journey | undefined
       for (const endpoint of options) {
         const result = this.from(endpoint)
@@ -277,6 +325,9 @@ export class Directions {
         const down = lower(grid.point(n))
         const source = down ? passage.entry : passage.exit
         const dest = down ? passage.exit : passage.entry
+        // A landing may be off-grid by 25 cm. Preserve its snapped endpoint
+        // when the diagonal into the exact mouth would clip a nearby bench.
+        if (!line(points.at(-1)!, source, 0.29)) points.push(grid.point(k))
         points.push({ ...source, passage }, pt(dest.x, dest.z))
         last = 0
       } else {
@@ -311,6 +362,7 @@ export function facility(l: Link) {
   return (l.lift ? 'エレベーター' : l.moving ? 'エスカレーター' : '階段') + ' ' + l.code
 }
 export class Guide {
+  ghost?:Pos
   field?: Directions
   journey?: Journey
   liftFirst = false

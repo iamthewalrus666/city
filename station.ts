@@ -1,5 +1,7 @@
 // Station coordinates are in game metres, north is -z, east +x.
 import { TrainStop, gate2, inCoach, landing2, car } from './station-train.ts'
+import { Search } from './station-search.ts'
+import { squares, skyCourt, districtProps, streetProps } from './district.ts'
 export type Pos = { x: number; z: number; stair?: Link }
 export type Person = Pos & {
   yaw: number
@@ -39,6 +41,10 @@ export const outline = [
   [-7, -39],
   [-7, -28.8],
   [49, -28.8],
+  [49, -38],
+  [64, -38],
+  [64, -14],
+  [49, -14],
   [49, -23.3],
   [32, -23.3],
   [32, -4],
@@ -47,9 +53,11 @@ export const outline = [
   [36, 10],
   [36, 18],
   [49, 18],
-  [49, 26],
-  [32, 26],
-  [32, 59],
+  [49, 11],
+  [64, 11],
+  [64, 39],
+  [58, 39],
+  [58, 59],
   [8.9, 59],
   [8.9, 26],
   [4.2, 26],
@@ -57,6 +65,10 @@ export const outline = [
   [-17, 35],
   [-17, 31],
   [-43, 31],
+  [-43, 39],
+  [-61, 39],
+  [-61, 17],
+  [-43, 17],
   [-43, 25],
   [-17, 25],
   [-17, 16],
@@ -65,6 +77,7 @@ export const outline = [
 // The track continues south to Imazu. The Gardens deck runs east of platform 5.
 export const viaduct = rect(6.55, 42.5, 4.7, 33)
 export const publicWays = [
+  ...squares,
   rect(-15, -33.9, 16, 10.2),
   rect(40.5, -26.05, 17, 5.5),
   rect(-6.4, 30, 21.2, 10),
@@ -134,26 +147,42 @@ export function destination(l: Link) {
     return ['J', '5', '6'].includes(l.code) ? '南西口　バスのりば' : '南東口　改札外'
   return platformNames[l.line]
 }
-export function areaName(p: Pos) {
+export function areaName(p: Pos, inside = true) {
   const line = zone(p)
   if (line === 'outside')
     return p.x < 6 ? '南西口　駅前広場' : p.x < 19 ? '西宮北口南踏切' : '南東口　改札外'
   if (line === 67 && p.z < -124 && (p.x < -8 || p.x > 18))
     return (p.x < 0 ? '7' : '6') + '号線　降車側'
   if (line) return platformNames[line]
+  if (p.x >= 49 && p.z < 0) return 'アクタ西宮　時計回廊'
+  if (p.x <= -43) return '芸術文化センター　音楽広場'
+  if (p.x >= 49 && p.z < 39) return 'ガーデンズ　噴水の庭'
+  if (p.x >= 32 && p.z >= 39) return 'ガーデンズ　空中遊歩道'
   if (p.z < -29) return '北西口　甲風園方面'
   if (p.x > 32 && p.z < -20) return '北東口　アクタ方面'
   if (p.x < -17 && p.z > 24) return '芸術文化センター方面'
   if ((p.x >= 19 && p.z >= 26) || (p.x > 36 && p.z > 17) || p.z >= 53) return 'ガーデンズ方面'
-  return ''
+  if (!inside) {
+    // The public decks and the crossing link otherwise separate exits.
+    // The last fare gate used may be on the other side of the station.
+    const [north, south, east, southeast] = gates
+    const gate = p.z < 0 ? north : p.x < viaduct.x ? south : p.z >= southeast.z ? southeast : east
+    return '改札外　' + gate.name
+  }
+  if (p.z > 19) return '5号線　今津方面'
+  return Math.hypot(p.x, p.z) < 8 ? 'カリヨンの鐘' : '2階　改札内'
 }
 export const plazas = [
-  rect(-25, -129, 24, 16),
-  rect(6, -68, 78, 14),
+  rect(-31, -129, 36, 16),
+  rect(0, -68, 90, 14),
   rect(-10.6, -137.25, 3.8, 29.5),
   rect(20.6, -137.25, 3.8, 29.5),
 ]
 export const plazaTrees = [
+  pt(-46, -124),
+  pt(-46, -134),
+  pt(-41, -64),
+  pt(-32, -67),
   pt(-34, -126),
   pt(-29, -133),
   pt(-18, -134),
@@ -366,10 +395,12 @@ export const offices = [
   rect(-29.45, -2.1, 6.5, 5.5),
   rect(16.35, 3.575, 2.9, 2.75),
 ]
-export const edges = outline.map(([x, z], i) => {
-  const [xx, zz] = outline[(i + 1) % outline.length]
-  return rect((x + xx) / 2, (z + zz) / 2, abs(xx - x) + 0.26, abs(zz - z) + 0.26)
-})
+export const edges = [outline, skyCourt].flatMap((polygon) =>
+  polygon.map(([x, z], i) => {
+    const [xx, zz] = polygon[(i + 1) % polygon.length]
+    return rect((x + xx) / 2, (z + zz) / 2, abs(xx - x) + 0.26, abs(zz - z) + 0.26)
+  }),
+)
 export const barriers = [
   ...edges,
   rect(32, -24.15, 0.26, 1.7),
@@ -400,6 +431,7 @@ export const amenities = [
 export const exitDivider = rect(27, -78.5, 0.32, 11)
 export const bridgePiers = [6.15, 17.35].map((x) => rect(x, -73.1, 0.65, 0.65))
 const downstairs = [
+  ...streetProps,
   gate2,
   ...bridgePiers,
   exitDivider,
@@ -415,6 +447,7 @@ const downstairs = [
   ...lowerColumns.map((p) => rect(p.x, p.z, 0.6, 0.6)),
 ]
 const tall = [
+  ...districtProps,
   ...barriers,
   viaduct,
   ...amenities,
@@ -506,12 +539,13 @@ export function line(a: Pos, b: Pos, r = 0.26) {
 }
 // Both floors are static. Rasterize the same walk rectangles as clear() once,
 // keeping one solid border so a four-neighbour search cannot wrap across rows.
-const gridWidth = 208,
+const gridWidth = 272,
+  xOrigin = gridWidth / 2,
   gridRows = 432,
   gridSize = gridWidth * gridRows
-const gridKey = (p: Pos) => (round(p.z * 2) + 310) * gridWidth + round(p.x * 2) + 104
+const gridKey = (p: Pos) => (round(p.z * 2) + 310) * gridWidth + round(p.x * 2) + xOrigin
 const gridPoint = (i: number) =>
-  pt(((i % gridWidth) - 104) / 2, (Math.floor(i / gridWidth) - 310) / 2)
+  pt(((i % gridWidth) - xOrigin) / 2, (Math.floor(i / gridWidth) - 310) / 2)
 const cellFree = new Uint8Array(gridSize)
 const visits = new Uint32Array(gridSize),
   previous = new Int32Array(gridSize),
@@ -525,7 +559,7 @@ function rasterize(objects: Rect[], padding: number, open: boolean) {
     for (let z = Math.floor((b.z - d) * 2); z <= Math.ceil((b.z + d) * 2); z++) {
       const dz = abs(z / 2 - b.z)
       if (open ? dz > d : dz >= d) continue
-      const row = (z + 310) * gridWidth + 104
+      const row = (z + 310) * gridWidth + xOrigin
       for (let x = Math.floor((b.x - w) * 2); x <= Math.ceil((b.x + w) * 2); x++) {
         const dx = abs(x / 2 - b.x)
         if (open ? dx <= w : dx < w) cellFree[row + x] = Number(open)
@@ -579,7 +613,7 @@ export function routeTo(start: Pos, end: Pos, people?: Obstacle[]) {
       for (let x = cx - 2; x <= cx + 2; x++)
         for (let z = cz - 2; z <= cz + 2; z++)
           if ((x / 2 - n.x) ** 2 + (z / 2 - n.z) ** 2 < range ** 2)
-            visits[(z + 310) * gridWidth + x + 104] = generation
+            visits[(z + 310) * gridWidth + x + xOrigin] = generation
     }
   visits[root] = generation
   previous[root] = -1
@@ -589,7 +623,7 @@ export function routeTo(start: Pos, end: Pos, people?: Obstacle[]) {
     length = 1
   for (let cursor = 0; cursor < length; cursor++) {
     const here = queue[cursor]
-    const dx = ((here % gridWidth) - 104) / 2 - end.x,
+    const dx = ((here % gridWidth) - xOrigin) / 2 - end.x,
       dz = (Math.floor(here / gridWidth) - 310) / 2 - end.z
     const ds = dx * dx + dz * dz
     if (ds < nearest) {
@@ -661,7 +695,51 @@ export class Station {
   impact?: ReturnType<typeof worldPoint>
   impactTime = 0
   arrestTime = 0
+  search = new Search({ lower, clear: cameraClear, line })
+  get canHide() {
+    return (
+      this.phase === 'pursuit' &&
+      !!this.officer &&
+      this.kick <= 0 &&
+      this.punch <= 0 &&
+      !this.train.returning &&
+      this.search.canHide(this.officer, this.player)
+    )
+  }
+  hide() {
+    if (!this.canHide || !this.search.hide(this.officer!, this.player)) return false
+    this.planned = undefined
+    this.arrestTime = 0
+    this.announce('身を隠した　動くと見つかります', 1.6)
+    this.onSound(330, 0.16)
+    return true
+  }
+  private unhide() {
+    if (!this.search.hiding) return
+    this.search.cancel()
+    this.planned = undefined
+    this.announce('物陰から出た', 1.2)
+  }
+  private escape() {
+    this.phase = 'calm'
+    this.staff = this.victim = this.officer = undefined
+    this.route = []
+    this.replan = this.stalled = this.timer = this.arrestTime = this.reportAt = 0
+    this.planned = undefined
+    this.search = new Search({ lower, clear: cameraClear, line })
+    this.announce('捜索終了　逃げ切った', 3.4)
+    this.onSound(823, 0.23)
+  }
   stride = 0
+  stamina = 100
+  pinColor = 0
+  sprinting = false
+  exhausted = false
+  private rest = 0
+  recover(amount: number) {
+    this.stamina = min(100, this.stamina + amount)
+    if (this.stamina >= 28) this.exhausted = false
+  }
   inside = true
   crossings = 0
   lastGate = ''
@@ -701,6 +779,7 @@ export class Station {
     const p = this.player,
       l = nearLink(p)
     if (!l || this.phase === 'caught' || this.kick > 0) return false
+    this.unhide()
     const down = !lower(p)
     Object.assign(p, down ? l.exit : l.entry)
     p.walk = 0
@@ -741,6 +820,7 @@ export class Station {
   }
   startKick() {
     if (this.phase === 'caught' || this.train.returning || this.kick > 0 || this.punch > 0) return
+    this.unhide()
     this.kick = kickDuration
     const n = (this.kickTarget = this.target(1.92))
     if (n) this.player.yaw = atan2(this.player.x - n.x, this.player.z - n.z)
@@ -748,12 +828,14 @@ export class Station {
   }
   strike() {
     if (this.phase === 'caught' || this.train.returning || this.punch > 0 || this.kick > 0) return
+    this.unhide()
     this.punch = 0.38
     this.onSound(215, 0.07)
     const n = this.target(1.65)
     if (n) this.hit(n, false)
   }
   private hit(n: Person, leg: boolean) {
+    this.search.hit(this.player)
     this.player.yaw = atan2(this.player.x - n.x, this.player.z - n.z)
     const responder = n === this.staff || n === this.officer
     n.hit = responder ? (leg ? 1.05 : 0.75) : leg ? 1.9 : 1.6
@@ -839,16 +921,21 @@ export class Station {
         (lower(this.player) ? (this.lastLink?.entry ?? spawn) : this.player)
       entries.sort((a, b) => dist(a, target) - dist(b, target))
       this.officer = person(entries[0], 'police')
+      this.officer.yaw = atan2(this.officer.x - target.x, this.officer.z - target.z)
       this.planned = undefined
       this.phase = 'pursuit'
       this.staff.phone = false
+      this.search.observe(this.officer, this.player, 0)
       this.onSound(710, 0.35)
       this.announce('警察官「止まりなさい！」')
     } else if (this.phase === 'pursuit' && this.officer) {
-      const o = this.officer,
-        p = this.player
+      const o = this.officer
       o.hit = max(0, o.hit - dt)
-      if (o.hit > 0) return
+      if (o.hit > 0) {
+        this.search.observe(o, this.player, dt)
+        return
+      }
+      const p = this.search.target(o, this.player, dt)
       this.replan -= dt
       const targetLine = p.stair?.line ?? zone(p)
       const current = zone(o)
@@ -860,7 +947,7 @@ export class Station {
         const l = o.stair
         const direction =
           p.stair === l ? Math.sign(p.x - o.x) : targetLine === l.line ? -l.dir : l.dir
-        o.walk = 5.5
+        o.walk = this.search.speed
         o.yaw = (-direction * Math.PI) / 2
         onSteps(
           o,
@@ -891,7 +978,7 @@ export class Station {
           target = end(passage)
         }
         if (passage && dist(o, target) < 1.18 && abs(o.z - target.z) < 0.55) {
-          o.walk = 5.5
+          o.walk = this.search.speed
           const direction = current ? passage.dir : -passage.dir
           o.yaw = (-direction * Math.PI) / 2
           const dx = direction * dt * o.walk
@@ -907,16 +994,26 @@ export class Station {
             this.planRoute(o, target)
             this.replan = 0.25
           }
-          this.advance(o, dt, 5.5)
+          this.advance(o, dt, this.search.speed)
         }
       }
+      const hidden = this.search.hiding
+      const player = this.player
+      this.search.observe(o, player, dt)
+      if (hidden && !this.search.hiding) this.planned = undefined
+      if (this.search.hiding && this.search.left <= 0) {
+        this.escape()
+        return
+      }
       const a = worldPoint(o),
-        b = worldPoint(p)
+        b = worldPoint(player)
       const near = Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) < 1.2
       const touching =
         near &&
-        !inCoach(p) &&
-        (p.stair || o.stair ? !p.stair || !o.stair || p.stair === o.stair : line(o, p, 0.08))
+        !inCoach(player) &&
+        (player.stair || o.stair
+          ? !player.stair || !o.stair || player.stair === o.stair
+          : line(o, player, 0.08))
       // Give the player time to react and let an ongoing kick reach contact.
       this.arrestTime = touching ? this.arrestTime + dt : 0
       if (this.arrestTime >= 0.32 && this.kickTarget !== o) {
@@ -927,7 +1024,8 @@ export class Station {
       }
     } else if (this.phase === 'caught' && this.timer <= 0) this.reset()
   }
-  step(dt: number, forward: number, side: number) {
+  step(dt: number, forward: number, side: number, sprint = false, recovery = 1) {
+    if (forward || side) this.unhide()
     this.time += dt
     const trainEvent = this.train.advance(dt, this.player)
     if (trainEvent === 'return') {
@@ -970,7 +1068,19 @@ export class Station {
     }
     const p = this.player,
       origin = pt(p.x, p.z)
-    const speed = 4.3 / max(1, Math.hypot(forward, side))
+    const input = Math.hypot(forward, side)
+    const boost =
+      sprint &&
+      input > 0.35 &&
+      !p.stair &&
+      !this.exhausted &&
+      this.kick <= 0 &&
+      this.punch <= 0 &&
+      !inCoach(p) &&
+      !this.train.returning &&
+      !(zone(p) === 12 && abs(p.x - car.doorX) < 1.6 && p.z < car.screen + 1.7)
+    const limit = boost ? 7.15 : 4.3
+    const speed = limit / max(1, input)
     let dx = (side * cos(this.camera) - forward * sin(this.camera)) * speed
     let dz = -(forward * cos(this.camera) + side * sin(this.camera)) * speed
     if (this.train.returning) {
@@ -1016,11 +1126,11 @@ export class Station {
       dz = -cos(p.yaw) * follow
     }
     const magnitude = Math.hypot(dx, dz)
-    if (magnitude > 4.3) {
-      dx *= 4.3 / magnitude
-      dz *= 4.3 / magnitude
+    if (magnitude > limit) {
+      dx *= limit / magnitude
+      dz *= limit / magnitude
     }
-    p.walk = min(4.3, magnitude)
+    p.walk = min(limit, magnitude)
     if (p.walk > 0.1 && this.punch < 0.15 && this.kick <= 0.12) p.yaw = atan2(-dx, -dz)
     const stair = p.stair
     if ((p.stair || !this.kickTarget) && onSteps(p, dx * dt, dz * dt, dt)) {
@@ -1038,6 +1148,13 @@ export class Station {
       p.z - origin.z + (lower(p) ? floorOffset : 0) - (lower(origin) ? floorOffset : 0),
     )
     p.walk = min(p.walk, travelled / max(0.00001, dt))
+    this.sprinting = boost && !ride && p.walk > 2
+    this.rest = max(0, this.rest - dt)
+    if (this.sprinting) {
+      this.rest = 0.56
+      this.stamina = max(0, this.stamina - 17.5 * dt)
+      if (this.stamina <= 0) this.exhausted = true
+    } else if (!this.rest) this.recover(15 * recovery * dt)
     this.stride += (p.walk * dt) / stepLength(p.walk)
     if (!lower(p) && !p.stair && !stair)
       for (const gate of gates) {

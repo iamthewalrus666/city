@@ -1,3 +1,4 @@
+import type { Atlas } from './station-atlas'
 import * as T from 'three'
 import { Guide, places, placeName, facility, type Place } from './station-routes'
 import { type Station, type Pos, dist, lower, worldPoint, mapPoint } from './station'
@@ -10,6 +11,7 @@ const colors: Record<string, string> = {
   city: '#245486',
   hall: '#925815',
   arrive: '#5d546c',
+  shop: '#A2375B',
 }
 function heading(guide: Guide) {
   const points = guide.journey?.points
@@ -22,7 +24,13 @@ function heading(guide: Guide) {
   return 'この階で目的地へ'
 }
 
-export function drawRoute(c: CanvasRenderingContext2D, down: boolean, full: boolean, guide: Guide) {
+export function drawRoute(
+  c: CanvasRenderingContext2D,
+  down: boolean,
+  full: boolean,
+  guide: Guide,
+  atlas?: Atlas,
+) {
   const points = guide.journey?.points
   c.save()
   if (points) {
@@ -50,10 +58,16 @@ export function drawRoute(c: CanvasRenderingContext2D, down: boolean, full: bool
       c.stroke()
     }
   }
-  for (const t of places) {
+  const pins = atlas?.anchors ?? []
+  if (guide.target) {
+    if (pins.includes(guide.target)) pins.splice(pins.indexOf(guide.target), 1)
+    pins.push(guide.target)
+  }
+  for (const t of pins) {
     const selected = t === guide.target
     if (lower(t) !== down || (!full && !selected)) continue
-    const radius = selected ? 2.5 : 1.85
+    const radius =
+      (selected ? 2.75 : t.group === 'shop' ? 1.65 : 2.04) / Math.sqrt(atlas?.zoom ?? 1)
     c.beginPath()
     c.arc(t.x, t.z, radius, 0, Math.PI * 2)
     c.fillStyle = selected ? '#ffd166' : colors[t.group]
@@ -77,7 +91,10 @@ function guidanceTrail(scene: T.Scene) {
   geom.setAttribute(
     'position',
     new T.Float32BufferAttribute(
-      [-0.235, 0, 0.15, 0, 0, -0.12, 0.235, 0, 0.15, 0.235, 0, 0.025, 0, 0, -0.255, -0.235, 0, 0.025],
+      [
+        -0.235, 0, 0.15, 0, 0, -0.12, 0.235, 0, 0.15, 0.235, 0, 0.025, 0, 0, -0.255, -0.235, 0,
+        0.025,
+      ],
       3,
     ),
   )
@@ -98,10 +115,10 @@ function guidanceTrail(scene: T.Scene) {
   mesh.visible = false
   scene.add(mesh)
   const transform = new T.Object3D()
-  return (guide: Guide, sim: Station) => {
+  return (guide: Guide, sim: Station, hidden: boolean) => {
     const points = guide.journey?.points
     mesh.visible = false
-    if (!points || sim.player.stair) return
+    if (hidden || !points || sim.player.stair) return
     let offset = 1.04 + ((sim.time * 0.56) % 1.16)
     mesh.count = 0
     for (let i = 1; i < points.length && mesh.count < 10; i++) {
@@ -129,12 +146,7 @@ function guidanceTrail(scene: T.Scene) {
   }
 }
 
-export function makeGuide(
-  scene: T.Scene,
-  sim: Station,
-  close: () => void,
-  show: (down: boolean) => void,
-) {
+export function makeGuide(scene: T.Scene, sim: Station, close: () => void, show: (p: Pos) => void) {
   const guide = new Guide()
   const trail = guidanceTrail(scene)
   const menu = $('route-places'),
@@ -148,7 +160,7 @@ export function makeGuide(
   const search = (p: Place) => {
     guide.select(p, sim)
     sim.onSound(620, 0.08)
-    show(lower(p))
+    show(p)
     preview()
     choices.get(p)?.scrollIntoView({ block: 'nearest' })
   }
@@ -159,7 +171,7 @@ export function makeGuide(
         (guide.journey ? '約' + Math.ceil(guide.journey.distance) + ' m' : '') +
         '\n' +
         heading(guide)
-      : '地図の印かリストから選択'
+      : '地図の印かリストから選択\n拡大後はドラッグで移動'
     $('route-clear').hidden = !guide.target
     $('route-return').textContent = guide.target ? '案内を開始　→' : '地図を閉じる'
     for (const [p, b] of choices) b.setAttribute('aria-pressed', String(guide.target === p))
@@ -168,6 +180,8 @@ export function makeGuide(
     const button = document.createElement('button')
     button.type = 'button'
     button.dataset.destination = t.id
+    button.dataset.group = t.group
+    if (t.name.length > 5) button.className = 'long-place'
     const visit = t.id === '2' ? '\n車内見学' : ''
     button.setAttribute('aria-label', placeName(t) + visit + ' ' + (lower(t) ? '1F' : '2F'))
     button.title = t.detail
@@ -186,7 +200,7 @@ export function makeGuide(
   $('route-return').onclick = close
   $('route-clear').onclick = () => {
     guide.cancel()
-    show(lower(mapPoint(sim.player)))
+    show(mapPoint(sim.player))
     preview()
   }
   $('route-stop').onclick = () => {
@@ -197,21 +211,23 @@ export function makeGuide(
     guide.liftFirst = lift.checked
     if (guide.target) search(guide.target)
   }
-  const choose = (plan: HTMLCanvasElement, e: MouseEvent, down: boolean) => {
-    const r = plan.getBoundingClientRect()
-    const click = {
-      x: ((e.clientX - r.left) / r.width - 0.5) * 118,
-      z: ((e.clientY - r.top) / r.height - 0.5) * 118 + (down ? -111 : 5),
-    }
-    const nearest = places
-      .filter((t) => lower(t) === down)
-      .sort((a, b) => dist(click, a) - dist(click, b))[0]
-    if (dist(click, nearest) <= Math.max(2.9, (13 * 118) / r.width)) search(nearest)
-    else if (click.z > (down ? -60 : 53) && click.x > 32) close()
+  const choose = (plan: HTMLCanvasElement, e: MouseEvent, atlas: Atlas) => {
+    if (atlas.dragged) return
+    const click = atlas.point(plan, e)
+    const nearest = atlas.anchors.sort((a, b) => dist(click, a) - dist(click, b))[0]
+    if (
+      nearest &&
+      dist(click, nearest) <=
+        Math.max(
+          2.5 / Math.sqrt(atlas.zoom),
+          (13 * atlas.size) / plan.getBoundingClientRect().width,
+        )
+    )
+      search(nearest)
   }
-  function update() {
+  function update(hidden = false) {
     guide.update(sim)
-    trail(guide, sim)
+    trail(guide, sim, hidden)
     const points = guide.journey?.points
     const active = guide.target
     banner.hidden = !active
@@ -239,5 +255,5 @@ export function makeGuide(
     }
     arrow.style.transform = 'rotate(' + (dir + sim.camera) + 'rad)'
   }
-  return { guide, preview, choose, update }
+  return { guide, preview, choose, update, search }
 }

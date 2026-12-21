@@ -1,3 +1,16 @@
+import { activities } from './station-play'
+import { drawSearch } from './station-search-view'
+import { Atlas } from './station-atlas'
+import {
+  upperTrees,
+  courtSeats,
+  streetProps,
+  fountain,
+  piano,
+  books,
+  flowerBeds,
+  squares,
+} from './district'
 import * as T from 'three'
 import './station.css'
 import { makeGuide, drawRoute } from './station-guidance'
@@ -91,7 +104,8 @@ export function initStation(tone: Sound) {
   for (const id of ['girl', 'boy'] as const) {
     $(id).onclick = () => {
       choice = id
-      for (const item of ['girl', 'boy']) $(item).setAttribute('aria-pressed', String(item === choice))
+      for (const item of ['girl', 'boy'])
+        $(item).setAttribute('aria-pressed', String(item === choice))
       tone(523)
     }
   }
@@ -109,11 +123,11 @@ export function initStation(tone: Sound) {
     $('station-heading').textContent = hud.hidden ? '操作方法' : '西宮北口駅'
     $('directions').innerHTML =
       (mobile
-        ? '左の丸をドラッグするか外周の矢印を長押しして移動。スワイプで視点を回し、◎で正面に戻ります。右下でパンチとキック。'
-        : 'WASD で移動。ドラッグか左右キーで視点を回転。J または左クリックでパンチ、K でキック。Esc で一時停止。') +
-      '<br><br>改札は近づくと開きます。案内図で階を切り替え、地図の印か一覧から行き先を選ぶと金色の矢印が道を示します。青は歩いて昇り降りできる階段、緑は一方向のエスカレーターです。エレベーターの前で' +
-      (mobile ? '行先をタップ。' : 'F キー。') +
-      '<br><br>2号線の乗車口でランプが緑になったら、歩いて車内へ。見学は停車中のみで、発車前に自動でホームへ戻ります。'
+        ? '左の丸で移動、「走る」で加速。スワイプで視点を回し、◎で正面に戻します。パンチとキックは右下。<br><br>駅ノートから依頼、レース、お店、写真帳、手配度へ。金色のボタンで受け渡しや隠れる操作ができます。カメラの絵で撮影。'
+        : 'WASD 移動、Shift 全力、ドラッグ・左右キーで視点変更。J か左クリックでパンチ、K でキック。Esc で中断。<br><br>N で駅ノート。依頼、レース、お店、写真帳、手配度を選べます。E で受け渡しや隠れる操作、C でカメラ、Z で倍率、E で撮影。') +
+      '<br><br>右上の地図で行き先を選び、金の矢印をたどります。青は階段、緑は一方通行のエスカレーター。エレベーターは' +
+      (mobile ? '行先をタップ。' : 'F。地図は M。') +
+      '2号線は緑のランプで乗車。発車前に自動でホームへ戻ります。'
     $('station-actions').hidden = hud.hidden
     $('continue').textContent = hud.hidden ? '戻る' : '再開'
     dialog.showModal()
@@ -139,7 +153,8 @@ export function initStation(tone: Sound) {
         h = canvas.clientHeight
       if (!w || !h) return
       renderer.setPixelRatio(
-        min(devicePixelRatio, 1.8, Math.sqrt((mobile ? 1200000 : 2350000) / (w * h))) * budget.quality,
+        min(devicePixelRatio, 1.8, Math.sqrt((mobile ? 1200000 : 2350000) / (w * h))) *
+          budget.quality,
       )
       renderer.setSize(w, h, false)
       camera.aspect = w / h
@@ -157,6 +172,7 @@ export function initStation(tone: Sound) {
     const station = buildStation(scene, sim)
     const effects = actionEffects(scene, sim)
     const pose = crowd(scene, sim, choice, station.shadow)
+    let dashStop = () => {}
     const pad = bindPad($('pad')),
       keys = new Set<string>()
     const plan = $('plan') as HTMLCanvasElement
@@ -169,36 +185,44 @@ export function initStation(tone: Sound) {
       pad.clear()
       keys.clear()
       view = -1
+      dashStop()
     }
     const floorButton = $('plan-floor')
-    let showGround = false
-    const navigation = makeGuide(scene, sim, toggle, (down) => {
-      showGround = down
-      drawPlan()
+    const atlas = new Atlas()
+    const navigation = makeGuide(scene, sim, toggle, (p) => {
+      atlas.reveal(p)
+      controls.render()
     })
     function drawPlan() {
-      floorButton.textContent = showGround ? '↑ 2Fを見る' : '↓ 1Fを見る'
-      map(plan, sim, full, navigation.guide, showGround)
+      floorButton.textContent = atlas.down ? '↑ 2Fを見る' : '↓ 1Fを見る'
+      map(plan, sim, full, navigation.guide, atlas)
     }
+    const controls = atlas.bind(plan, sim, navigation.guide, drawPlan, () => full)
+    const play = activities(scene, sim, navigation.guide, release)
+    dashStop = play.dashStop
     floorButton.onclick = () => {
-      showGround = !showGround
-      drawPlan()
+      atlas.reset(!atlas.down)
+      controls.render()
     }
     function toggle() {
       release()
       full = !full
       hud.classList.toggle('full', full)
       plan.setAttribute('aria-expanded', String(full))
-      plan.width = plan.height = full ? 800 : 224
-      showGround = lower(mapPoint(sim.player))
+      plan.width = plan.height = full ? 1232 : 224
       if (full) {
+        controls.start()
         navigation.guide.update(sim, true)
         navigation.preview()
+        document
+          .querySelector<HTMLButtonElement>('#route-places [aria-pressed=true]')
+          ?.scrollIntoView({ block: 'nearest' })
+      } else {
+        map(plan, sim, false, navigation.guide)
       }
-      drawPlan()
     }
     plan.onclick = (e) => {
-      if (full) navigation.choose(plan, e, showGround)
+      if (full) navigation.choose(plan, e, atlas)
       else toggle()
     }
     plan.onkeydown = (e) => {
@@ -214,6 +238,7 @@ export function initStation(tone: Sound) {
     $('restart').onclick = () => {
       if (full) toggle()
       navigation.guide.cancel()
+      play.reset()
       sim.reset()
       cameraArm = 4
       lastMap = -1
@@ -240,7 +265,14 @@ export function initStation(tone: Sound) {
       if (!full && !dialog.open) sim.startKick()
     }
     onkeydown = (e) => {
-      if (e.repeat || dialog.open) return
+      if (e.repeat || dialog.open || e.isComposing) return
+      if (!full && play.key(e)) return
+      if (
+        full &&
+        (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) &&
+        e.code !== 'Escape'
+      )
+        return
       if (e.code === 'KeyM' || (e.code === 'Escape' && full)) {
         e.preventDefault()
         toggle()
@@ -263,7 +295,7 @@ export function initStation(tone: Sound) {
     onkeyup = (e) => keys.delete(e.code)
     onblur = release
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden && !dialog.open && !full) $('freeze').click()
+      if (document.hidden && !dialog.open && !full && !play.paused()) $('freeze').click()
     })
     window.addEventListener('orientationchange', release)
     canvas.onpointerdown = (e) => {
@@ -281,6 +313,10 @@ export function initStation(tone: Sound) {
       px = e.clientX
       py = e.clientY
       moved += abs(dx) + abs(dy)
+      if (play.photos.active) {
+        play.photos.drag(dx * (e.pointerType === 'touch' ? 0.006 : 0.004), dy * 0.004)
+        return
+      }
       sim.camera -= dx * (e.pointerType === 'touch' ? 0.009 : 0.005)
       sim.pitch = min(0.85, max(-0.42, sim.pitch + dy * 0.005))
     }
@@ -290,16 +326,23 @@ export function initStation(tone: Sound) {
         (e) => {
           if (e.pointerId !== view) return
           view = -1
-          if (e.type === 'pointerup' && e.pointerType === 'mouse' && moved < 5) sim.strike()
+          if (
+            !play.photos.active &&
+            e.type === 'pointerup' &&
+            e.pointerType === 'mouse' &&
+            moved < 5
+          )
+            sim.strike()
         }
     let last = performance.now(),
       showHero = true,
       lastMap = -1
     const press = (code: string) => Number(keys.has(code))
-    let cameraArm = 4
+    let cameraArm = 4,
+      guardLift = 0
     function frame(now: number) {
       requestAnimationFrame(frame)
-      if (dialog.open || full || document.hidden) {
+      if (dialog.open || full || play.paused() || document.hidden) {
         budget.reset()
         last = now
         lastMap = -1
@@ -312,16 +355,22 @@ export function initStation(tone: Sound) {
       if (budget.sample(elapsed)) resize()
       const simStart = meterLabel.hidden ? 0 : performance.now()
       const routeBefore = sim.routeMs
-      sim.camera += dt * 2.25 * (press('ArrowLeft') - press('ArrowRight'))
+      if (play.photos.active)
+        play.photos.drag(
+          dt * 1.34 * (press('ArrowRight') - press('ArrowLeft')),
+          dt * 0.95 * (press('ArrowDown') - press('ArrowUp')),
+        )
+      else sim.camera += dt * 2.25 * (press('ArrowLeft') - press('ArrowRight'))
       for (let step = dt; step > 1e-8; step -= 1 / 60)
-        sim.step(
+        play.advance(
           min(1 / 60, step),
           press('KeyW') - press('KeyS') + pad.y,
           press('KeyD') - press('KeyA') + pad.x,
+          keys.has('ShiftLeft') || keys.has('ShiftRight'),
         )
       const simulationMs = simStart ? performance.now() - simStart : 0
-      navigation.update()
-      station.update(dt)
+      navigation.update(play.photos.active)
+      station.update(dt, play.photos.active)
       effects()
       // Clip the boom against pillars and walls while keeping the clock in frame.
       const p = sim.player
@@ -385,9 +434,28 @@ export function initStation(tone: Sound) {
       arm = cameraArm
       // Raise the viewpoint near an obstruction, then ease back out. Use a
       // small hysteresis band so the player does not flicker in narrow aisles.
+      // Follow a runner beside a stairwell without framing them behind the far rail.
+      // Blend the rise in while the camera crosses the lip, and out on the stairs.
+      const acrossWell =
+        !stair &&
+        !lower(p) &&
+        flights.some(({ top }) => {
+          for (let d = 0.55; d < arm; d += 0.52)
+            if (
+              abs(center.x + sin(angle) * d - top.x) < top.w / 2 + 0.12 &&
+              abs(center.z + cos(angle) * d - top.z) < top.d / 2 + 0.16
+            )
+              return true
+          return false
+        })
+      guardLift = T.MathUtils.damp(guardLift, acrossWell ? 0.94 : 0, 8, dt)
       const nearWall = 1 - T.MathUtils.smoothstep(arm, 0.22, 1.48)
       const rise = stair ? 0 : nearWall * 0.23
-      camera.position.set(center.x + sin(angle) * arm, height(arm) + rise, center.z + cos(angle) * arm)
+      camera.position.set(
+        center.x + sin(angle) * arm,
+        height(arm) + rise + (visiting ? 0 : guardLift),
+        center.z + cos(angle) * arm,
+      )
       camera.lookAt(center.x, center.y + at + rise, center.z)
       if (sim.flash > 0) camera.position.y += sin(sim.time * 160) * sim.flash * 0.26
       if (sim.time - lastMap > 0.06 || sim.time < lastMap || lastMap < 0) {
@@ -417,14 +485,7 @@ export function initStation(tone: Sound) {
             destination(p.stair)
           : line
             ? '1F　' + areaName(p)
-            : areaName(p) ||
-              (sim.inside
-                ? p.z > 19
-                  ? '5号線　今津方面'
-                  : Math.hypot(p.x, p.z) < 8
-                    ? 'カリヨンの鐘'
-                    : '2階　改札内'
-                : '改札外　' + sim.lastGate)
+            : areaName(p, sim.inside)
       if ($('place').textContent !== place) $('place').textContent = place
       $('news').hidden = sim.ttl <= 0
       if (sim.ttl > 0)
@@ -433,20 +494,13 @@ export function initStation(tone: Sound) {
           !$('train-info').hidden && sim.phase === 'calm' && !navigation.guide.target,
         )
       if ($('news').textContent !== sim.message) $('news').textContent = sim.message
-      $('report').hidden = sim.phase === 'calm'
-      const report = {
-        calm: '',
-        responding: '駅員が接近中',
-        reporting: '警察に通報中',
-        called: '警察到着まで ' + Math.ceil(sim.timer) + ' 秒',
-        pursuit: sim.arrestTime > 0 ? '確保寸前！' : '警察官が追跡中',
-        caught: '確保',
-      }[sim.phase]
-      if ($('report').textContent !== report) $('report').textContent = report
+      play.hud()
       const threshold = visiting ? 0.98 : p.stair && sideView > 0.45 ? 0.62 : 1.18
       showHero = arm > threshold + (showHero ? -0.1 : 0.1)
-      pose(sim.time, showHero, camera)
+      play.photos.camera(camera)
+      pose(sim.time, showHero && !play.photos.active, camera)
       renderer.render(scene, camera)
+      play.photos.capture(canvas)
       if (!meterLabel.hidden)
         meter.record(
           now,
@@ -514,25 +568,31 @@ function updateTrainInfo(sim: Station) {
   if ($('train-time').textContent !== time) $('train-time').textContent = time
 }
 const floorMaps = new Map<boolean, HTMLCanvasElement>()
-function map(
-  canvas: HTMLCanvasElement,
-  sim: Station,
-  full: boolean,
-  guide: Guide,
-  floor?: boolean,
-) {
+function map(canvas: HTMLCanvasElement, sim: Station, full: boolean, guide: Guide, atlas?: Atlas) {
   const c = canvas.getContext('2d')!,
     n = canvas.width,
     p = mapPoint(sim.player),
-    down = floor ?? lower(p)
+    down = atlas?.down ?? lower(p)
   c.fillStyle = '#10233d'
   c.fillRect(0, 0, n, n)
   c.save()
   c.translate(n / 2, n / 2)
   if (!full) c.rotate(sim.camera)
-  const scale = n / (full ? 118 : 43)
+  const scale = n / (atlas?.size ?? 43)
   c.scale(scale, scale)
-  c.translate(full ? 0 : -p.x, full ? (down ? 111 : -5) : -p.z)
+  c.translate(atlas ? -atlas.x : -p.x, atlas ? -atlas.z : -p.z)
+  if (full) {
+    c.beginPath()
+    c.lineWidth = 0.11
+    for (let i = -180; i <= 80; i += 5) {
+      c.moveTo(-80, i)
+      c.lineTo(80, i)
+      c.moveTo(i, -180)
+      c.lineTo(i, 80)
+    }
+    c.strokeStyle = '#bedaff13'
+    c.stroke()
+  }
   function dot(a: Pos, color: string, r: number) {
     c.beginPath()
     c.arc(a.x, a.z, r, 0, PI * 2)
@@ -558,14 +618,14 @@ function map(
     let base = floorMaps.get(down)
     if (!base) {
       base = document.createElement('canvas')
-      base.width = base.height = 720
+      base.width = base.height = 840
       const ctx = base.getContext('2d')!
       ctx.scale(6, 6)
-      ctx.translate(60, -startZ)
+      ctx.translate(70, -startZ)
       floorDrawing(ctx, down, false)
       floorMaps.set(down, base)
     }
-    c.drawImage(base, -60, startZ, 120, 120)
+    c.drawImage(base, -70, startZ, 140, 140)
   }
   if (!down) for (const a of sim.passengers) dot(a, '#6b795d', 0.42)
   if (down && sim.train.aligned) {
@@ -574,17 +634,45 @@ function map(
     c.fillStyle = sim.train.open ? '#54e3b8' : '#ffe494'
     c.fillRect(car.doorX - car.doorHalf, car.screen - 0.84, car.doorHalf * 2, 1.06)
   }
-  drawRoute(c, down, full, guide)
+  drawSearch(c, sim, down)
+  drawRoute(c, down, full, guide, atlas)
+  if (guide.ghost && lower(guide.ghost) === down) {
+    dot(guide.ghost, '#0d3c56', 1.4)
+    dot(guide.ghost, '#5efbee', 1.08)
+  }
   if (sim.staff && !down) dot(sim.staff, '#ef9331', 0.85)
   if (sim.officer && lower(mapPoint(sim.officer)) === down) dot(mapPoint(sim.officer), '#e73351', 1)
-  if (full) label(52, down ? -55 : 59, '閉じる ×', 3, '#fff5d1', 'right')
+  if (atlas) {
+    c.save()
+    c.setTransform(n / 140, 0, 0, n / 140, 0, 0)
+    const shade = c.createLinearGradient(0, 0, 0, 20)
+    shade.addColorStop(0, '#0e2139')
+    shade.addColorStop(0.7, '#0e2139ed')
+    shade.addColorStop(1, '#0e213900')
+    c.fillStyle = shade
+    c.fillRect(0, 0, 140, 20)
+    label(6, 11, '駅と街　' + (down ? '1F' : '2F'), 4.65)
+    label(134, 11, '北 ↑', 4.45, '#fff0c9', 'right')
+    c.fillStyle = '#0d223ddb'
+    c.beginPath()
+    c.roundRect(5, 124.6, 49, 11, 3)
+    c.fill()
+    const desc =
+      lower(p) !== down
+        ? '現在地　' + (down ? '2F' : '1F')
+        : atlas.zoom > 1
+          ? '拡大　' + Math.round(atlas.zoom * 100) + '%'
+          : '構内と駅前'
+    label(8, 132, desc, 3.7, '#dbeeff')
+    c.restore()
+  }
   if (lower(p) !== down) {
-    label(-49, down ? -145 : -38, '現在地 ' + (down ? '2F' : '1F'), 2.8, '#98d4ff')
     c.restore()
     return
   }
   c.translate(p.x, p.z)
   c.rotate(-sim.camera)
+  if (atlas) c.scale(1 / Math.sqrt(atlas.zoom), 1 / Math.sqrt(atlas.zoom))
   c.beginPath()
   c.moveTo(0, -2.2)
   c.lineTo(1.42, 1.52)
@@ -623,11 +711,6 @@ function floorDrawing(c: CanvasRenderingContext2D, down: boolean, full: boolean)
     c.fillStyle = color
     c.fillText(str, x, z)
   }
-  if (full) {
-    const z = down ? -161 : -45
-    label(-42, z, '駅案内　' + (down ? '1F' : '2F'), 3.8)
-    label(42, z, '北 ↑', 3.45, '#fff0c9', 'right')
-  }
   if (!down) {
     blocks(hall, '#f8e8ca')
     blocks(
@@ -642,9 +725,14 @@ function floorDrawing(c: CanvasRenderingContext2D, down: boolean, full: boolean)
     )
     blocks([...dividers, ...barriers, ...offices, ...machines, ...amenities], '#56687c')
     blocks([viaduct], '#2a405c')
-    for (const s of [-1, 1]) blocks([rect(viaduct.x + s * 0.8, viaduct.z, 0.25, viaduct.d)], '#95a3b8')
+    for (const s of [-1, 1])
+      blocks([rect(viaduct.x + s * 0.8, viaduct.z, 0.25, viaduct.d)], '#95a3b8')
     blocks(shops, '#bc8055')
-    blocks(planters, '#54816c')
+    blocks(squares, '#c5d8da')
+    blocks([...planters, ...upperTrees, ...flowerBeds], '#4c8268')
+    blocks(courtSeats, '#986d51')
+    blocks([fountain], '#248e9d')
+    blocks([books, piano], '#603949')
     for (const b of [...pillars, ...platformColumns]) dot(b, '#53657b', 0.45)
     for (const b of seats) {
       c.fillStyle = '#734534'
@@ -658,28 +746,30 @@ function floorDrawing(c: CanvasRenderingContext2D, down: boolean, full: boolean)
     }
     dot({ x: 0, z: 0 }, '#db9626', 1.5)
     if (full) {
-      label(-8.25, -26, '北改札口', 2.4, '#0b2944', 'center')
+      label(-9.8, -26, '北改札口', 2.4, '#0b2944', 'center')
       label(-12, 23.4, '南改札口', 2.25, '#0b2944', 'center')
       label(28, 18, '東改札口', 2.2, '#0b2944', 'center')
-      label(34, 50, '南東改札口', 2.7)
-      label(34, -30, '北東口', 2.7)
-      label(35, -25, 'ACTA', 2.1, '#0b2944')
-      label(-32, 29, '芸術文化センター', 1.94, '#0b2944')
-      label(-43, -31, '北西口', 2.9)
-      label(33, 23, '駅前', 2.35, '#0b2944')
-      label(-42, 37, '時計台', 3.2)
-      label(-42, 40, 'カリヨンの鐘', 2.65, '#c8ddf0')
-      dot({ x: -44, z: 36 }, '#db9626', 1.2)
-      label(34, 37, '5　今津方面')
-      label(-42, 44, '店・売店', 2.7)
-      dot({ x: -44, z: 43 }, '#bc8055', 1.2)
-      label(-42, 51, '階段・エレベーター', 2.7)
-      dot({ x: -44, z: 56 }, '#168464', 1.2)
-      label(-42, 57, 'エスカレーター', 2.7)
-      label(22, -1, '6・7　宝塚', 2.6)
-      label(22, 3, '3・4　大阪梅田', 2.6)
-      label(22, 7, '1・2　神戸三宮', 2.6)
-      dot({ x: -44, z: 50 }, '#126799', 1.2)
+      label(34, 50, '南東改札', 2.85)
+      label(34, -31, '北東口', 3)
+      label(56.5, -40, 'アクタ西宮', 3.14, '#ffe6a6', 'center')
+      label(-52, 15, '芸術文化センター', 3.15, '#ffe6a6', 'center')
+      label(56, 9, 'ガーデンズ', 3.12, '#ffe6a6', 'center')
+      label(-43, -31, '北西口', 3)
+      label(-48, -7, '改札内', 3.25)
+      label(-48, -1, '改札外', 3.25, '#bcdbe7')
+      blocks([rect(-52, -8, 3.3, 3.3)], '#f8e8ca')
+      blocks([rect(-52, -2, 3.3, 3.3)], '#a5b9c2')
+      label(-29, 22, '南西口', 3)
+      label(-50, 46.7, 'お店・売店', 3)
+      label(-50, 52, '階段・エレベーター', 3)
+      label(-50, 57.3, 'エスカレーター', 3)
+      dot({ x: -54, z: 45.6 }, '#bc8055', 1.55)
+      dot({ x: -54, z: 50.9 }, '#2e96c9', 1.55)
+      dot({ x: -54, z: 56.2 }, '#28ae8b', 1.55)
+      label(35, 38, '5　今津', 3.15)
+      label(22, -1, '6・7　宝塚', 2.65)
+      label(22, 3, '3・4　大阪梅田', 2.65)
+      label(22, 7, '1・2　神戸三宮', 2.65)
     }
   } else {
     blocks(decks, '#e2ddcd')
@@ -689,20 +779,21 @@ function floorDrawing(c: CanvasRenderingContext2D, down: boolean, full: boolean)
     blocks([exitDivider, arrivalWall], '#384962')
     blocks(lowerShops, '#bc8055')
     blocks([platformRestroom], '#39556b')
-    blocks(lowerBenches, '#386d6e')
+    blocks([...lowerBenches, ...streetProps], '#386d6e')
     for (const a of lowerColumns) dot(a, '#697476', 0.47)
     if (full) {
       label(24, -139, '6・7   宝塚方面', 3.1)
       label(24, -133, '両端は降車専用', 2.45, '#bed5ec')
       label(15, -112.35, '4　降車専用', 2.4, '#0b2944', 'center')
-      label(0, -108.7, '3・4   大阪梅田方面', 2.7, '#fff0c9', 'center')
-      label(0, -97, '1・2   神戸三宮方面', 3, '#fff0c9', 'center')
+      label(-17, -108.7, '3・4   大阪梅田方面', 2.7, '#fff0c9', 'center')
+      label(-17, -96.6, '1・2   神戸三宮方面', 3, '#fff0c9', 'center')
       label(33.6, -75.5, '南東口', 2.4, '#0b2944', 'center')
-      label(0, -85, '1　降車専用', 2.8, '#fff0c9', 'center')
-      label(-32, -128, '北西口', 2.3, '#0b2944')
-      label(-26, -66, '南西口', 2.6, '#0b2944')
+      label(-17, -85, '1　降車専用', 2.8, '#fff0c9', 'center')
+      label(-43, -139, '北西口　甲風園', 3.1)
+      label(-32, -68.7, '南西口', 2.5, '#0b2944')
       label(11.8, -62.6, '踏切', 2.5, '#0b2944', 'center')
-      label(-49, -55, '青　階段・エレベーター　 緑　エスカレーター', 2.65)
+      label(-51, -147, '青　階段・エレベーター', 2.65)
+      label(-51, -143, '緑　エスカレーター', 2.65)
     }
   }
   for (const l of links) {

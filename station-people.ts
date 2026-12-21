@@ -282,6 +282,7 @@ export function figure(role: Role, i: number) {
     add(chest, 0x2ccacc, 0, 0.383, -0.215, 0.026, 0.029, 0.012)
   }
   const pack = group(chest, student ? 0 : 0.044, 0.222, 0.186)
+  let badge: { pin: T.Group; pigment: T.Color } | undefined
   if (student || (!official && i % 3 === 0)) {
     add(pack, bag, 0, 0, 0, 1, 1, 1, shape.pack)
     add(pack, 0x402038, 0, 0.074, 0.032, 0.313, 0.172, 0.141, oval)
@@ -298,6 +299,14 @@ export function figure(role: Role, i: number) {
       add(pack, 0x34c6cf, 0, 0.057, 0.12, 0.023, 0.023, 0.006, cube, PI * 0.25)
       add(pack, gold, 0.137, -0.095, 0.081, 0.008, 0.091, 0.009, tube)
       add(pack, girl ? 0xffb24f : 0x5adfea, 0.138, -0.146, 0.084, 0.035, 0.054, 0.026, oval)
+      const pin = group(pack, -0.087, 0.095, 0.109)
+      pin.rotation.y = -0.24
+      add(pin, ink, 0, 0, 0, 0.105, 0.105, 0.016, cube, PI / 4)
+      add(pin, gold, 0, 0, 0.01, 0.096, 0.096, 0.012, cube, PI / 4)
+      add(pin, white, 0, 0, 0.019, 0.077, 0.077, 0.011, cube, PI / 4)
+      badge = { pin, pigment: pieces.at(-1)!.c }
+      pin.visible = false
+      add(pin, white, 0.013, 0.016, 0.026, 0.024, 0.024, 0.005, cube, PI / 4)
     }
   }
   const hem: T.Group[] = []
@@ -353,6 +362,7 @@ export function figure(role: Role, i: number) {
   const scale = student ? (girl ? 0.958 : 1.012) : official ? 1 : 0.925 + (i % 4) * 0.033
   root.scale.setScalar(scale)
   let last = -1,
+    crouch = 0,
     weight = 0,
     speed = 0
   return {
@@ -366,6 +376,10 @@ export function figure(role: Role, i: number) {
       if (distant && t >= last && t - last < 1 / 15) return
       const player = 'player' in n,
         p = player ? n.player : n
+      if (badge) {
+        badge.pin.visible = player && !!n.pinColor
+        if (player && n.pinColor) badge.pigment.setHex(n.pinColor)
+      }
       const sitting = role === 'seat',
         lean = role === 'lean'
       const look = !player && n.phone,
@@ -411,12 +425,14 @@ export function figure(role: Role, i: number) {
       const rest = 0.839 + (feet[0].ground + feet[1].ground) / (2 * scale)
       // Flex both legs before stepping off either end of a moving belt.
       const upright = l?.moving ? smooth(0.32, 1.16, Math.min(at, run - at)) : 1
+      crouch = player ? T.MathUtils.damp(crouch, n.search.hiding ? 1 : 0, 13, dt) : 0
       const hip = sitting
         ? 0.54
         : Math.min(
             limit,
             T.MathUtils.lerp(movingHip, rest, (1 - walk) * upright) -
-              0.055 * chamber +
+              0.055 * chamber -
+              0.22 * crouch +
               0.044 * extend +
               0.004 * breath,
           )
@@ -438,7 +454,10 @@ export function figure(role: Role, i: number) {
           reading ? 0 : s * (0.126 + 0.077 * walk),
           'YXZ',
         )
-        forearms[k].rotation.x = reading ? 1.55 : 0.16 + walk * (0.28 + 0.55 * sprint)
+        forearms[k].rotation.x = reading
+          ? 1.55
+          : 0.16 + walk * (0.28 + 0.55 * sprint) + 0.96 * crouch
+        arms[k].rotation.z += s * 0.19 * crouch
       }
       if (chamber > 0) {
         legs[1].rotation.set(
@@ -480,12 +499,15 @@ export function figure(role: Role, i: number) {
         (lean ? 0.2 : sitting ? -0.125 : -walk * 0.16 * sprint) +
           hurt * 0.28 +
           0.29 * extend -
-          0.17 * jab,
+          0.17 * jab -
+          0.31 * crouch,
         0.19 * phase + 0.38 * jab - 0.55 * extend + 0.03 * breath,
         0.19 * chamber - phase * 0.047,
       )
       head.rotation.set(
-        reading ? -0.36 : breath * 0.028 + 0.085 * walk - 0.16 * extend - 0.25 * hurt,
+        reading
+          ? -0.36
+          : breath * 0.028 + 0.085 * walk - 0.16 * extend - 0.25 * hurt + 0.22 * crouch,
         reading ? -0.1 : sin(t * 0.82 + i) * 0.118 - 0.12 * phase + 0.24 * extend - 0.26 * jab,
         -0.095 * chamber,
       )
@@ -537,7 +559,9 @@ export function crowd(scene: T.Scene, sim: Station, hero: 'boy' | 'girl', shadow
     const capacity = figures.length * 88
     // The geometry is shared across games, but the per-instance tints are not.
     const tint = side
-      ? new T.InstancedBufferAttribute(new Float32Array(capacity * 4), 4).setUsage(T.DynamicDrawUsage)
+      ? new T.InstancedBufferAttribute(new Float32Array(capacity * 4), 4).setUsage(
+          T.DynamicDrawUsage,
+        )
       : undefined
     const geometry = tint ? source.clone().setAttribute('strandTint', tint) : source
     const mesh = new T.InstancedMesh(geometry, tint ? hair : material, capacity)
@@ -569,6 +593,7 @@ export function crowd(scene: T.Scene, sim: Station, hero: 'boy' | 'girl', shadow
       bounds.center.set(loc.x, loc.y + 0.92, loc.z)
       if (!frustum.intersectsSphere(bounds)) return
       const distanceSq = bounds.center.distanceToSquared(camera.position)
+      if (distanceSq > 45 * 45 && i > 0 && i <= sim.passengers.length) return
       const distant =
         !('player' in n) && i <= sim.passengers.length && distanceSq > 144 && n.hit <= 0
       f.pose(n, time, distant)

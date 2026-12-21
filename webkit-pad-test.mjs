@@ -22,6 +22,7 @@ try {
     }),
   )
   await page.addInitScript(() => (window.requestAnimationFrame = (f) => (window.nextFrame = f)))
+  await page.context().setOffline(true)
   await page.goto('http://astra.test/')
   await page.tap('#play', { force: true, timeout: 5000 })
   await page.waitForSelector('#pad', { timeout: 5000 })

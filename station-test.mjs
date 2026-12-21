@@ -67,7 +67,11 @@ for (const g of gates) {
     assert.equal(sim.crossings, 0)
     for (const direction of [1, -1]) {
       for (let t = 0; t < 66; t++)
-        sim.step(dt, g.axis === 'z' ? -g.sign * direction : 0, g.axis === 'x' ? g.sign * direction : 0)
+        sim.step(
+          dt,
+          g.axis === 'z' ? -g.sign * direction : 0,
+          g.axis === 'x' ? g.sign * direction : 0,
+        )
       assert.equal(sim.inside, direction === -1)
       assert.equal(sim.lastGate, g.name)
       assert.ok(direction * fromGate(g, sim.player) > 1.7)
@@ -512,7 +516,9 @@ for (const x of [-11, 21]) {
   go(sim, pt(x, -146))
   assert.equal(zone(sim.player), 67)
 }
-console.log('Kick timing and misses, public south crossing, station bridges and side platforms passed')
+console.log(
+  'Kick timing and misses, public south crossing, station bridges and side platforms passed',
+)
 
 // Close all ticket lanes in a copy of the walking grid. Check every reachable
 // cell, including corners that would never appear on a shortest route.
@@ -547,13 +553,26 @@ function regions(x0, z0, width, depth, step) {
   return { count, at }
 }
 for (const step of [0.25, 0.2]) {
-  const up = regions(-50, -40, 100, 100, step)
-  const ground = regions(-41, -153, 87, 93, step)
+  const up = regions(-66, -40, 132, 100, step)
+  const ground = regions(-51, -153, 98, 93, step)
   assert.equal(up.count, 4, 'With gates closed: paid hall, north, southwest and east/southeast')
   const sides = gates.map((g) => up.at(along(g, g.lanes % 2 ? 0 : pitch / 2, 2.3)))
   assert.ok(sides.every((side) => side > 0 && side !== up.at(spawn)))
   assert.equal(sides[2], sides[3])
   assert.equal(new Set(sides).size, 3)
+  for (const [x, z, side] of [
+    [59, -26, 0],
+    [-55, 28, 1],
+    [55, 22, 2],
+    [55, 50, 2],
+    [34, 56, 2],
+  ]) {
+    assert.equal(
+      up.at(pt(x, z)),
+      sides[side],
+      'public plaza reachable without crossing another gate',
+    )
+  }
   for (const l of links) {
     assert.equal(up.at(l.entry) === up.at(spawn), typeof l.line === 'number', l.code)
     assert.ok(ground.at(l.exit) > 0, l.code)

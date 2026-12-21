@@ -193,6 +193,11 @@
 #concourse > * {
   position: absolute;
 }
+/* Rotate the controls with the viewport. Animating their positions makes
+   sprint and pause travel across other touch targets during a rotation. */
+#concourse > button {
+  transition-property: filter, box-shadow;
+}
 #where,
 #report,
 #news,
@@ -245,7 +250,7 @@
   pointer-events: auto;
   touch-action: pan-y;
 }
-#concourse.full > *:not(#plan):not(#plan-floor):not(#route-panel),
+#concourse.full > *:not(#plan):not(#plan-floor):not(#route-panel):not(#map-tools),
 #concourse:not(.full) #plan-floor,
 #concourse:not(.full) #route-panel {
   display: none !important;
@@ -281,7 +286,8 @@
   width: var(--route-width);
   height: min(92vh, max(var(--plan-size), 335px));
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto auto;
+  grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+  grid-template-columns: minmax(0, 1fr);
   background: linear-gradient(150deg, #173453, #0e2139);
   border: 1px solid #97b2c5;
   padding: 12px;
@@ -980,5 +986,159 @@
   #frame-meter {
     top: calc(var(--t) + 60px);
     font-size: 10px;
+  }
+}
+
+/* The canvas has a single projection on touch and desktop. */
+#concourse.full #plan {
+  touch-action: none;
+}
+#concourse.full #plan.pan {
+  cursor: grab;
+}
+#concourse.full #plan.pan:active {
+  cursor: grabbing;
+}
+#concourse:not(.full) #map-tools,
+#concourse #route-places button[hidden] {
+  display: none;
+}
+#map-tools {
+  z-index: 5;
+  right: calc(50% + (var(--route-width) + var(--separation) - var(--plan-size)) * 0.5 + 9px);
+  bottom: calc(100% - var(--map-y) - var(--plan-size) * 0.5 + 5px);
+  display: flex;
+  gap: 3px;
+  padding: 3px;
+  background: #0c2137bb;
+  border-radius: 10px;
+}
+#map-tools button,
+#route-search select,
+#route-search input {
+  background: #264764;
+  border: 1px solid #7592ac;
+  color: #fff9e6;
+  border-radius: 7px;
+  font: 600 clamp(11px, calc(var(--plan-size) * 0.026), 14px) system-ui;
+  min-width: 0;
+  min-height: 32px;
+  padding: 0 7px;
+  letter-spacing: 0;
+}
+#map-tools button:nth-last-child(-n + 2) {
+  font-size: 18px;
+  width: 33px;
+  padding: 0;
+}
+#map-tools button:disabled {
+  opacity: 0.53;
+}
+#route-search {
+  display: grid;
+  grid-template-columns: minmax(72px, 35%) minmax(0, 1fr);
+  gap: 6px;
+}
+#route-search input {
+  background: #0c2039;
+  padding: 0 6px;
+  font: 500 13px system-ui;
+  user-select: text;
+  touch-action: manipulation;
+}
+#route-search input::placeholder {
+  color: #bed5ec;
+}
+#route-search select {
+  appearance: none;
+  -webkit-appearance: none;
+  cursor: pointer;
+  padding: 0 5px;
+  color-scheme: dark;
+  background:
+    linear-gradient(45deg, transparent 50%, #fff9e6 50%) calc(100% - 11px) 50%/5px 5px no-repeat,
+    linear-gradient(135deg, #fff9e6 50%, transparent 50%) calc(100% - 6px) 50%/5px 5px no-repeat,
+    #264764;
+}
+#route-search input,
+#route-search select {
+  width: 100%;
+}
+#route-summary {
+  white-space: pre-line;
+  word-break: normal;
+  overflow-wrap: anywhere;
+  display: block;
+}
+#route-panel > * {
+  min-width: 0;
+}
+#route-places .long-place span,
+#route-places [data-group='shop'] span {
+  line-height: 1.28;
+}
+
+#route-count {
+  font: 500 12px system-ui;
+  color: #9dd2e1;
+}
+#route-places .long-place,
+#route-places [data-group='shop'] {
+  grid-column: 1/-1;
+}
+#route-places.empty::before {
+  content: '該当する場所がありません';
+  grid-column: 1/-1;
+  font-size: 13px;
+  margin: auto;
+  color: #b2cada;
+}
+#route-places {
+  grid-auto-rows: minmax(44px, auto);
+  align-content: start;
+}
+#route-summary {
+  text-wrap: pretty;
+}
+#route-banner > div:nth-child(2) {
+  min-width: 0;
+}
+#route-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (orientation: portrait) {
+  #map-tools {
+    right: calc((100vw - var(--plan-size)) * 0.5 + 8px);
+  }
+}
+@media (max-height: 370px), (orientation: portrait) and (max-height: 630px) {
+  #route-panel {
+    gap: 3px;
+  }
+  #route-panel label {
+    min-height: 25px;
+  }
+  #route-panel .route-actions button {
+    height: 35px;
+  }
+  #route-search input {
+    font-size: 12px;
+  }
+  #route-summary {
+    font-size: 11.5px;
+    line-height: 1.32;
+    min-height: 2.65em;
+  }
+  #map-tools button {
+    padding: 0 4px;
+    min-height: 28px;
+  }
+  #map-tools {
+    padding: 2px;
+  }
+  #map-tools button:nth-last-child(-n + 2) {
+    width: 28px;
   }
 }

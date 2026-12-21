@@ -1,3 +1,5 @@
+import { skyCourt } from './district.ts'
+import { districtArt } from './district-view.ts'
 import * as T from 'three'
 import { panels } from './station-panels'
 import { car, serviceOffset, timetable } from './station-train'
@@ -91,6 +93,7 @@ export function buildStation(scene: T.Scene, sim: Station) {
   const batches = new Map<T.BufferGeometry, { mat: T.Matrix4; col: T.Color }[]>()
   const dummy = new T.Object3D()
   const bright = new T.BoxGeometry()
+  const emissive = new T.MeshBasicMaterial()
   function part(
     c: number,
     x: number,
@@ -125,7 +128,12 @@ export function buildStation(scene: T.Scene, sim: Station) {
   ) {
     const m = new T.Mesh(
       plane,
-      new T.MeshBasicMaterial({ map: tex, side: T.DoubleSide, transparent: alpha, depthWrite: !alpha }),
+      new T.MeshBasicMaterial({
+        map: tex,
+        side: T.DoubleSide,
+        transparent: alpha,
+        depthWrite: !alpha,
+      }),
     )
     m.position.set(x, y, z)
     m.scale.set(w, h, 1)
@@ -184,6 +192,7 @@ export function buildStation(scene: T.Scene, sim: Station) {
   pavement.wrapS = pavement.wrapT = T.RepeatWrapping
   pavement.repeat.set(0.2, 0.2)
   const floorShape = new T.Shape(outline.map(([x, z]) => new T.Vector2(x, -z)))
+  floorShape.holes.push(new T.Path(skyCourt.map(([x, z]) => new T.Vector2(x, -z))))
   for (const b of flights.map((l) => l.top)) {
     floorShape.holes.push(
       new T.Path(
@@ -243,7 +252,11 @@ export function buildStation(scene: T.Scene, sim: Station) {
   // Interior walls, glass exits and an approximate silhouette outside.
   for (const b of barriers) {
     const outer = edges.includes(b)
-    const rail = (b.x === 8.9 && b.z >= 26) || (b.z === 26 && b.x < 19) || b.z === 37
+    const rail =
+      (outer && (b.x <= -42 || b.x >= 48 || (b.z >= 26 && b.x >= 31) || b.z === 59)) ||
+      (b.x === 8.9 && b.z >= 26) ||
+      (b.z === 26 && b.x < 19) ||
+      b.z === 37
     if (!outer && !rail) part(tile, b.x, 2.45, b.z, b.w, 4.9, b.d)
     else {
       part(rail ? steel : 0x999499, b.x, rail ? 0.6 : 0.36, b.z, b.w, rail ? 1.2 : 0.72, b.d)
@@ -268,28 +281,25 @@ export function buildStation(scene: T.Scene, sim: Station) {
   for (let i = 0; i < 70; i++) {
     const t = i * 2.4,
       h = 4 + abs(sin(i * 9)) * 15
-    const x = cos(t) * 63,
-      z = sin(t) * 59
+    const x = cos(t) * 80,
+      z = sin(t) * 73
     if ((abs(x) < 44 && z < 0) || abs(z) < 14 || (z > 36 && x > 0 && x < 38)) continue
     part(i % 3 ? 0xb0c0c9 : 0xd8bba1, x, h / 2 - 6, z, 7, h, 6)
     for (let j = 0; j < h; j += 2) part(0x74879a, x, j - 5, z, 7.1, 0.66, 6.1)
   }
-  part(0x697288, 0, -6.6, 0, 160, 0.3, 160)
-  for (const [x, z, width, name, english] of [
-    [54, -26, 25, 'アクタ西宮', 'ACTA'],
-    [55, 23, 38, '阪急西宮ガーデンズ', 'NISHINOMIYA GARDENS'],
-    [-50, 27, 28, '兵庫県立芸術文化センター', 'PERFORMING ARTS CENTER'],
-    [-43, -34, 17, '甲風園', 'KOFUEN'],
-  ] as const) {
-    part(0xd4cabc, x, 3, z, 9, 17, width)
-    const face = -Math.sign(x)
-    for (let n = 0; n < 4; n++) {
-      part(0x58819d, x + face * 4.54, n * 3.7 - 3, z, 0.12, 2.4, width - 0.2)
-      for (let i = 1; i < width; i += 2.7)
-        part(0xc5d4d8, x + face * 4.63, n * 3.7 - 3, z - width / 2 + i, 0.18, 2.44, 0.11)
-    }
-    board(name, english, x + face * 4.82, 3.6, z, 8.86, 1.66, (face * PI) / 2, '#813247')
-  }
+  part(0x888b8a, 0, -6.6, 0, 210, 0.3, 210)
+  const district = districtArt({
+    part,
+    board,
+    strip,
+    shadow,
+    box,
+    ball,
+    drum,
+    bright,
+    layer: () => layer,
+  })
+  district.surroundings()
   finishBatches()
   layer = hallsLayer
   // Suspended ceiling and central glazed clerestory.
@@ -621,7 +631,8 @@ export function buildStation(scene: T.Scene, sim: Station) {
       part(0xedb53b, xx + sign * 0.32, yy + 0.029, z, 0.44, 0.025, w)
       part(coal, xx, yy + 3.17, z, 0.13, 0.79, w + 0.62)
       part(accent, xx, yy + 2.74, z, 0.14, 0.07, w + 0.62)
-      for (const side of [-1, 1]) part(steel, xx, yy + 4.07, z + side * (w / 2 - 0.21), 0.06, 1.4, 0.06)
+      for (const side of [-1, 1])
+        part(steel, xx, yy + 4.07, z + side * (w / 2 - 0.21), 0.06, 1.4, 0.06)
       board(
         blocked
           ? '進入禁止　' + restriction
@@ -636,7 +647,13 @@ export function buildStation(scene: T.Scene, sim: Station) {
             : '↓ ' + destination(l),
         l.code +
           '   ' +
-          (blocked ? (end ? 'Down only' : 'Up only') : end ? 'Concourse & Gates' : lineEnglish[l.line]),
+          (blocked
+            ? end
+              ? 'Down only'
+              : 'Up only'
+            : end
+              ? 'Concourse & Gates'
+              : lineEnglish[l.line]),
         xx + sign * 0.082,
         yy + 3.17,
         z,
@@ -856,7 +873,16 @@ export function buildStation(scene: T.Scene, sim: Station) {
   ] as const) {
     part(navy, x, 3.54, z, 0.17, 1.08, 4.6)
     board(jp, en, x + 0.1 * dir, 3.54, z, 4.55, 1.02, (dir * PI) / 2)
-    board('↑ 西宮北口駅', 'Nishinomiya-kitaguchi', x - 0.1 * dir, 3.54, z, 4.55, 1.02, (-dir * PI) / 2)
+    board(
+      '↑ 西宮北口駅',
+      'Nishinomiya-kitaguchi',
+      x - 0.1 * dir,
+      3.54,
+      z,
+      4.55,
+      1.02,
+      (-dir * PI) / 2,
+    )
     for (const s of [-1, 1]) part(steel, x, 4.43, z + 1.75 * s, 0.075, 0.93, 0.075)
   }
   strip(24, -27, 48, true)
@@ -879,7 +905,17 @@ export function buildStation(scene: T.Scene, sim: Station) {
   ] as const) {
     const w = 3.42
     part(0x16223a, x, 3.57, z, w, 0.76, 0.13, box, angle)
-    board(jp, en, x + 0.08 * sin(angle), 3.57, z + 0.08 * cos(angle), w - 0.07, 0.71, angle, '#1a3653')
+    board(
+      jp,
+      en,
+      x + 0.08 * sin(angle),
+      3.57,
+      z + 0.08 * cos(angle),
+      w - 0.07,
+      0.71,
+      angle,
+      '#1a3653',
+    )
     for (let j of [-1, 1])
       part(steel, x + j * 1.38 * cos(angle), 4.37, z - j * 1.38 * sin(angle), 0.045, 0.9, 0.045)
   }
@@ -1004,7 +1040,19 @@ export function buildStation(scene: T.Scene, sim: Station) {
     for (let j = 0; j < 12; j++) {
       const a = (j * PI) / 6
       part(0xbe9361, p.x + sin(a) * 1.69, 2.5, z + cos(a) * 1.69, 0.86, 0.036, 0.047, box, a)
-      part(0xceaa75, p.x + sin(a) * 0.94, 2.87, z + cos(a) * 0.94, 0.026, 0.026, 1.73, box, a, 0, 0.413)
+      part(
+        0xceaa75,
+        p.x + sin(a) * 0.94,
+        2.87,
+        z + cos(a) * 0.94,
+        0.026,
+        0.026,
+        1.73,
+        box,
+        a,
+        0,
+        0.413,
+      )
       part(
         0x794735,
         p.x + sin(a) * 0.465,
@@ -1108,8 +1156,8 @@ export function buildStation(scene: T.Scene, sim: Station) {
     }
   part(teal, 0, 6.22, 0, 2, 0.6, 2, taper)
   part(gold, 0, 6.62, 0, 0.21, 0.27, 0.21, ball)
-  const emissive = new T.MeshBasicMaterial()
-  function finishBatches() {
+
+  function finishBatches(material = paint) {
     // Cull distant sections of the same layer without splitting the small
     // meshes or issuing a draw for every individual architectural part.
     for (const [geom, list] of batches) {
@@ -1117,12 +1165,14 @@ export function buildStation(scene: T.Scene, sim: Station) {
       for (const piece of list) {
         const e = piece.mat.elements
         const key =
-          list.length < 950 ? 0 : Math.floor((e[12] + 10) / 20) * 100 + Math.floor((e[14] + 10) / 20)
+          list.length < 950
+            ? 0
+            : Math.floor((e[12] + 10) / 20) * 100 + Math.floor((e[14] + 10) / 20)
         if (!sections.has(key)) sections.set(key, [])
         sections.get(key)!.push(piece)
       }
       for (const region of sections.values()) {
-        const m = new T.InstancedMesh(geom, geom === bright ? emissive : paint, region.length)
+        const m = new T.InstancedMesh(geom, geom === bright ? emissive : material, region.length)
         region.forEach(({ mat, col }, i) => {
           m.setMatrixAt(i, mat)
           m.setColorAt(i, col)
@@ -1132,6 +1182,19 @@ export function buildStation(scene: T.Scene, sim: Station) {
     }
     batches.clear()
   }
+  finishBatches()
+  const neighborhoods = district.courts.map(({ x, z, draw }) => {
+    layer = new T.Group()
+    hallsLayer.add(layer)
+    draw()
+    if (z < 0)
+      for (const side of [-1, 1]) {
+        image(clock, 53 + side * 0.205, 4.49, -26, 1.93, 1.93, (side * PI) / 2)
+      }
+    finishBatches()
+    return { x, z, group: layer }
+  })
+  layer = hallsLayer
   let slideCoach: (amount: number) => void
   function train(
     x: number,
@@ -1230,7 +1293,8 @@ export function buildStation(scene: T.Scene, sim: Station) {
   layer = new T.Group()
   scene.add(layer)
   for (const l of flights) passage(l)
-  finishBatches()
+  const guards = celPaint('well')
+  finishBatches(guards)
   // Move a whole bank of repeating treads in one draw call. When its offset
   // wraps by one tread the fixed plates at the two ends hide the seam.
   const belts = flights
@@ -1244,7 +1308,15 @@ export function buildStation(scene: T.Scene, sim: Station) {
           y = -drop(l, s)
         part(0x545b65, x, y - 0.16, l.top.z, beltPitch, 0.32, l.top.d - 0.1)
         part(0x879192, x, y - 0.014, l.top.z, beltPitch, 0.028, l.top.d - 0.1)
-        part(0xffc548, x - l.dir * beltPitch * 0.36, y + 0.004, l.top.z, 0.032, 0.01, l.top.d - 0.14)
+        part(
+          0xffc548,
+          x - l.dir * beltPitch * 0.36,
+          y + 0.004,
+          l.top.z,
+          0.032,
+          0.01,
+          l.top.d - 0.14,
+        )
       }
       finishBatches()
       return { l, mesh: layer }
@@ -1503,11 +1575,21 @@ export function buildStation(scene: T.Scene, sim: Station) {
     part(steel, b.x, 0.64, b.z, 0.1, 1.28, b.d)
     part(coal, b.x, 1.34, b.z, 0.13, 0.085, b.d)
     const z = b.z + Math.sign(-68 - b.z) * 2.04
-    for (let i = 0; i < 13; i++) part(i % 2 ? coal : gold, b.x, (i + 0.5) * 0.25, z, 0.143, 0.25, 0.143)
+    for (let i = 0; i < 13; i++)
+      part(i % 2 ? coal : gold, b.x, (i + 0.5) * 0.25, z, 0.143, 0.25, 0.143)
     for (let s of [-1, 1]) {
       part(0xffc84a, b.x, 3.21, z, 0.15, 0.135, 1.24, box, 0, 0, s * 0.68)
       part(0x24283a, b.x, 2.42, z + s * 0.23, 0.26, 0.42, 0.42, ball)
-      part(0xb5343d, b.x + Math.sign(b.x - 11.75) * 0.115, 2.42, z + s * 0.23, 0.08, 0.26, 0.26, ball)
+      part(
+        0xb5343d,
+        b.x + Math.sign(b.x - 11.75) * 0.115,
+        2.42,
+        z + s * 0.23,
+        0.08,
+        0.26,
+        0.26,
+        ball,
+      )
     }
   }
   for (const x of [5.98, 17.4]) {
@@ -1553,18 +1635,43 @@ export function buildStation(scene: T.Scene, sim: Station) {
     }
     for (const s of [-1, 1])
       for (const d of [-1, 1]) {
-        part(0x262a3f, x + s * len * 0.32, 0.46, z + 1.15 * d, 0.87, 0.87, 0.36, drum, 0, 0, PI * 0.5)
-        part(steel, x + s * len * 0.32, 0.46, z + 1.346 * d, 0.43, 0.43, 0.046, drum, 0, 0, PI * 0.5)
+        part(
+          0x262a3f,
+          x + s * len * 0.32,
+          0.46,
+          z + 1.15 * d,
+          0.87,
+          0.87,
+          0.36,
+          drum,
+          0,
+          0,
+          PI * 0.5,
+        )
+        part(
+          steel,
+          x + s * len * 0.32,
+          0.46,
+          z + 1.346 * d,
+          0.43,
+          0.43,
+          0.046,
+          drum,
+          0,
+          0,
+          PI * 0.5,
+        )
       }
     if (taxi) part(0xffd053, x, 1.64, z, 0.54, 0.29, 0.35, bright)
-    else board('阪急バス　西宮北口', 'Hankyu Bus', x + 1.5, 1.26, z - 1.26, 2.69, 0.51, PI, '#13616b')
+    else
+      board('阪急バス　西宮北口', 'Hankyu Bus', x + 1.5, 1.26, z - 1.26, 2.69, 0.51, PI, '#13616b')
   }
   for (const { x, z, w, d } of bridgePiers) {
     part(steel, x, 2.26, z, 0.6, 4.52, 0.6)
     part(0x627883, x, 0.47, z, w, 0.94, d)
   }
-  part(0x566071, 7, -0.09, -54.45, 82, 0.16, 13)
-  part(0x566071, -25, -0.09, -141, 28, 0.16, 9)
+  part(0x566071, 0, -0.09, -54.45, 108, 0.16, 13)
+  part(0x566071, -32, -0.09, -141, 42, 0.16, 9)
   for (const x of [-26, -12]) {
     bus(x, -58.3)
     part(0x335972, x, 3.62, -61.68, 11, 0.28, 2.27)
@@ -1594,6 +1701,7 @@ export function buildStation(scene: T.Scene, sim: Station) {
     }
     shadow(p.x, p.z, 6.5, 5.4)
   }
+  district.street()
   for (const b of lowerShops) storefront(b)
   // Enclosed facilities in the passage east of the bay. The facade is fixed
   // like the ticket office upstairs, with directions on both approaches.
@@ -1732,13 +1840,32 @@ export function buildStation(scene: T.Scene, sim: Station) {
   }
   finishBatches()
   surfaces.finish()
+  // On open promenades the frustum may include the entire building. Cull
+  // small fixed interior batches by their nearest extent, never moving trains,
+  // characters, facades or signs. The 1F root uses a separate grid origin.
+  const detail: { mesh: T.InstancedMesh; x: number; z: number; limit: number }[] = []
+  for (const parent of [hallsLayer, ground])
+    for (const mesh of parent.children) {
+      if (!(mesh instanceof T.InstancedMesh) || mesh === leaves) continue
+      mesh.computeBoundingSphere()
+      const bounds = mesh.boundingSphere!
+      if (bounds.radius > 31) continue
+      const range = mesh.geometry === box ? 48 : 34
+      detail.push({
+        mesh,
+        x: bounds.center.x,
+        z: bounds.center.z + parent.position.z,
+        limit: (range + bounds.radius) ** 2,
+      })
+    }
   return {
     shadow() {
       return new T.Mesh(plane, softShadow)
     },
-    update(dt: number) {
+    update(dt: number, firstPerson = false) {
       // The lower platforms are visible through the wells before the player steps in.
       const p = sim.player
+      guards.uniforms.runner.value.set(p.x, firstPerson || lower(p) || p.stair ? 0 : 0.86, p.z)
       for (const { l, mesh } of belts) {
         const s = beltShift(l, sim.time)
         mesh.position.set(-s * l.dir, (-s * floorHeight) / run, 0)
@@ -1752,6 +1879,11 @@ export function buildStation(scene: T.Scene, sim: Station) {
       }
       const wp = worldPoint(p)
       updateSky(sim.time, wp.x, wp.z)
+      for (const n of neighborhoods) {
+        n.group.visible = Math.hypot(wp.x - n.x, wp.z - n.z) < 65
+      }
+      district.tide(sim.time, wp.x, wp.z)
+      for (const b of detail) b.mesh.visible = (wp.x - b.x) ** 2 + (wp.z - b.z) ** 2 < b.limit
       ground.visible =
         abs(p.x) > 23 ||
         abs(p.z) > 21 ||

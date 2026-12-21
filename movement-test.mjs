@@ -19,6 +19,7 @@ try {
   )
   for (const classic of [true, false]) {
     const pad = classic ? '#stick' : '#pad'
+    await page.context().setOffline(true)
     await page.goto(classic ? 'http://astra.test/#classic' : 'http://astra.test/')
     await page.reload()
     await page.tap(classic ? '#start' : '#play', { force: true })

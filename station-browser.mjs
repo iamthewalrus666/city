@@ -1,5 +1,7 @@
 import { chromium } from 'playwright'
-import { readFileSync } from 'node:fs'
+import { mkdirSync, readFileSync } from 'node:fs'
+const shots = process.env.SHOTS || 'scratch/incidents'
+mkdirSync(shots, { recursive: true })
 import assert from 'node:assert/strict'
 const browser = await chromium.launch({
   executablePath: process.env.CHROME || '/usr/bin/chromium',
@@ -34,11 +36,13 @@ try {
         body: readFileSync(process.env.GAME_HTML || 'AstraCity.html'),
       }),
     )
+    await page.context().setOffline(true)
     await page.goto('http://astra.test/')
     await page.evaluate(() => document.fonts.ready)
     const tap = (id) =>
       mobile ? page.tap('#' + id, { force: true }) : page.click('#' + id, { force: true })
-    const shot = (id) => page.screenshot({ path: '/tmp/st-' + (mobile ? 'm' : 'p') + id + '.png' })
+    const shot = (id) =>
+      page.screenshot({ path: shots + '/st-' + (mobile ? 'm' : 'p') + id + '.png' })
     const run = async (frames) => {
       for (let remaining = frames; remaining > 0; remaining -= 5) {
         await page.evaluate(
@@ -201,7 +205,9 @@ try {
       const hold = async (x, y, n) => {
         await client.send('Input.dispatchTouchEvent', {
           type: 'touchStart',
-          touchPoints: [{ x: r.x + r.width * (0.5 + 0.4 * x), y: r.y + r.height * (0.5 + 0.4 * y) }],
+          touchPoints: [
+            { x: r.x + r.width * (0.5 + 0.4 * x), y: r.y + r.height * (0.5 + 0.4 * y) },
+          ],
         })
         await page.waitForFunction(
           () => document.getElementById('pad').classList.contains('held'),
@@ -236,11 +242,15 @@ try {
         await shot('view' + width)
         for (const id of ['pad', 'punch', 'kick', 'turn', 'plan', 'freeze']) {
           const b = await page.locator('#' + id).boundingBox()
-          assert(b && b.x >= 0 && b.y >= 0 && b.x + b.width <= width && b.y + b.height <= height, id)
+          assert(
+            b && b.x >= 0 && b.y >= 0 && b.x + b.width <= width && b.y + b.height <= height,
+            id,
+          )
           assert.equal(
             await page.evaluate(
               (b) =>
-                document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)?.closest('[id]')?.id,
+                document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)?.closest('[id]')
+                  ?.id,
               b,
             ),
             id,
