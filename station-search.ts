@@ -64,7 +64,11 @@ export class Search {
   }
   canSee(o: Person, p: Pos) {
     if (o.hit > 0 || inCoach(p)) return false
-    if (o.stair || p.stair) return o.stair === p.stair
+    // Same flight is not omniscience: a full stair run is about 10 m,
+    // so cap sight on stairs well inside the flat-ground range. The
+    // officer still pathfinds to the player's stair via target().
+    if (o.stair || p.stair)
+      return o.stair === p.stair && distance(o, p) <= Math.min(this.range, 8)
     const d = distance(o, p)
     if (d > this.range) return false
     if (d > 3.7 && (o.x - p.x) * sin(o.yaw) + (o.z - p.z) * cos(o.yaw) < d * cos(sightAngle))

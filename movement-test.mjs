@@ -2,7 +2,7 @@ import { chromium } from 'playwright'
 import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 const browser = await chromium.launch({
-  executablePath: process.env.CHROME || '/usr/bin/chromium',
+  ...(process.env.CHROME ? { executablePath: process.env.CHROME } : {}),
   args: ['--no-sandbox', '--enable-unsafe-swiftshader'],
 })
 try {

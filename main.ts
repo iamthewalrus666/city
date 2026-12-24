@@ -18,7 +18,10 @@ import { interfaceFor } from './ui'
 import * as T from 'three'
 const $ = (id: string) => document.getElementById(id)!,
   modal = $('guide') as HTMLDialogElement
-const mobile = navigator.maxTouchPoints > 0 || matchMedia('(pointer: coarse)').matches
+// Primary-pointer coarseness, not mere touch support: touchscreen laptops
+// report a fine pointer and should keep desktop quality and hints.
+const mobile = matchMedia('(pointer: coarse)').matches
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
 if (mobile) {
   document.body.classList.add('mobile')
   $('pause').textContent = 'Ⅱ'
@@ -35,6 +38,9 @@ function tone(f = 520, d = 0.2) {
   } catch {
     return
   }
+  // Autoplay policy / iOS interruptions can leave the context suspended;
+  // currentTime then never advances and every tone is silently lost.
+  if (ac.state === 'suspended') ac.resume().catch(() => {})
   const o = ac.createOscillator(),
     g = ac.createGain()
   o.frequency.value = f
@@ -54,8 +60,12 @@ $('audio').onclick = () => {
   saveProfile(profile)
   tone()
 }
-$('full').onclick = () =>
-  document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()
+$('full').onclick = () => {
+  const request = document.fullscreenElement
+    ? document.exitFullscreen()
+    : document.documentElement.requestFullscreen()
+  request?.catch(() => {})
+}
 $('reset').onclick = () => {
   location.hash = ''
   location.reload()
@@ -366,6 +376,7 @@ function game(canvas: HTMLCanvasElement) {
         part(g, gold, s * 1.28, 0.45, t * 1.53, 0.59, 0.04, 0.59, tube, 0, 0, PI / 2)
       }
       const tail = part(g, red, s * 0.74, 0.86, 2.42, 0.67, 0.13, 0.04)
+      tail.material = tail.material.clone()
       tail.material.emissive.setHex(0xaa0812)
       const light = part(g, white, s * 0.74, 0.86, -2.42, 0.67, 0.16, 0.04)
       const beam = part(g, gold, s * 0.82, 0.095, -5, 2.4, 0.025, 7, ball)
@@ -379,6 +390,7 @@ function game(canvas: HTMLCanvasElement) {
         })
       mats.set(0xfffacd, beam.material)
       beams.push(beam)
+      light.material = light.material.clone()
       light.material.emissive.setHex(0x645531)
       part(g, gold, s * 0.48, 1.03, -1.86, 0.09, 0.04, 1)
     }
@@ -555,6 +567,7 @@ function game(canvas: HTMLCanvasElement) {
     cars = new Map<Car, ReturnType<typeof automobile>>()
   const ring = part(scene, 0x52faff, 0, 0, 0, 1, 1, 1, new T.TorusGeometry(1, 0.025, 6, 48), PI / 2)
   const goal = part(scene, gold, 0, 0.15, 0, 7, 7, 1, new T.TorusGeometry(1, 0.05, 6, 48), PI / 2)
+  goal.material = goal.material.clone()
   goal.material.emissive.setHex(0x774200)
   const checkpoint = group()
   for (const s of [-1, 1]) {
@@ -651,6 +664,9 @@ function game(canvas: HTMLCanvasElement) {
     hit.rotation.y = sim.yaw
     hit.scale.setScalar(max(0.01, 1.5 - sim.impact * 6))
     const reach = sim.ride ? 9.2 : sim.mode === 'fight' ? 6.8 : 5.55
+    // Safe fallback at the player's head: if even the first boom step is
+    // blocked, the camera must not keep last frame's (or the origin) spot.
+    cam.position.set(sim.x, sim.y + 1.55, sim.z)
     for (let d = 0.25; d <= reach; d += 0.25) {
       const x = sim.x + sin(sim.yaw) * d,
         z = sim.z + cos(sim.yaw) * d,
@@ -661,7 +677,7 @@ function game(canvas: HTMLCanvasElement) {
       if (abs(x) < 254 && abs(z) < 254 && !sim.clear(x, z, y, 0.2)) break
       cam.position.set(x, y, z)
     }
-    cam.position.x += sin(t * 160) * max(0, sim.impact, sim.flash) * 0.8
+    if (!reducedMotion) cam.position.x += sin(t * 160) * max(0, sim.impact, sim.flash) * 0.8
     cam.lookAt(sim.x, sim.y + 1.24, sim.z)
     cam.updateMatrixWorld()
     const target =

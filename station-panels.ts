@@ -50,9 +50,12 @@ export function panels() {
     }
     q.indices.push(n, n + 1, n + 2, n, n + 2, n + 3)
   }
-  const mobile = navigator.maxTouchPoints > 0
-  const cols = mobile ? 5 : 3,
-    rows = mobile ? 20 : 13
+  const mobile = matchMedia('(pointer:coarse)').matches
+  // Desktop was 3x13=39 tiles/sheet and needed 4 sheets of 2048^2 for the
+  // sign set; 5x16=80 tiles/sheet halves that to 2 sheets. Tiles shrink
+  // from 682x157 to 409x128 px, still above typical on-screen sign size.
+  const cols = 5,
+    rows = mobile ? 20 : 16
   const cw = Math.floor(2048 / cols),
     ch = Math.floor(2048 / rows)
   const tiles = new Map<string, { material: T.MeshBasicMaterial; u: number; v: number }>()

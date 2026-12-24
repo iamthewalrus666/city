@@ -1,13 +1,14 @@
 {
   "name": "astra-city",
-  "version": "5.0.1",
+  "version": "5.0.2",
   "description": "ASTRA CITY / 西宮北口駅",
   "scripts": {
-    "test": "npm run sim && node station-sprint-browser.mjs && node station-browser.mjs && node station-guide-browser.mjs && node station-atlas-browser.mjs && node station-jobs-browser.mjs && node station-race-browser.mjs && node station-market-browser.mjs && node station-photo-browser.mjs && node station-search-browser.mjs && node station-train-browser.mjs && node test.mjs && node mobile-test.mjs && node movement-test.mjs",
+    "pretest": "npm run check && npm run build",
+    "test": "npm run sim && node station-sprint-browser.mjs && node station-browser.mjs && node station-guide-browser.mjs && node station-atlas-browser.mjs && node station-jobs-browser.mjs && node station-race-browser.mjs && node station-market-browser.mjs && node station-photo-browser.mjs && node station-search-browser.mjs && node station-train-browser.mjs && node test.mjs && node mobile-test.mjs && node movement-test.mjs && node station-continuity-browser.mjs && node station-layout-browser.mjs",
     "dev": "vite",
     "build": "vite build && node bundle.mjs",
     "check": "tsc",
-    "sim": "node simulation-test.mjs && node station-test.mjs && node district-test.mjs && node station-jobs-test.mjs && node station-race-test.mjs && node station-market-test.mjs && node station-photo-test.mjs && node station-search-test.mjs && node station-performance-test.mjs && node station-routes-test.mjs && node station-people-test.mjs && node station-motion-test.mjs && node station-crowd-test.mjs && node station-train-test.mjs",
+    "sim": "node simulation-test.mjs && node station-test.mjs && node district-test.mjs && node station-jobs-test.mjs && node station-race-test.mjs && node station-market-test.mjs && node station-photo-test.mjs && node station-search-test.mjs && node station-performance-test.mjs && node station-routes-test.mjs && node station-people-test.mjs && node station-motion-test.mjs && node station-crowd-test.mjs && node station-train-test.mjs && node regression-station-test.mjs && node regression-economy-test.mjs && node regression-ui-test.mjs",
     "views": "node station-visual.mjs",
     "benchmark": "node station-benchmark.mjs",
     "profile": "node station-profile.mjs",
@@ -18,15 +19,18 @@
   "author": "",
   "license": "ISC",
   "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
   "dependencies": {
     "@fontsource/cinzel": "^5.3.1",
-    "@types/three": "^0.187.0",
-    "playwright": "^1.66.0",
-    "three": "^0.187.0",
-    "typescript": "^7.0.2",
-    "vite": "^8.4.4"
+    "three": "^0.187.0"
   },
   "devDependencies": {
-    "prettier": "^3.10.3"
+    "@types/three": "^0.187.0",
+    "playwright": "^1.66.0",
+    "prettier": "^3.10.3",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.4"
   }
 }

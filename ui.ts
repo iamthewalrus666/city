@@ -220,8 +220,21 @@ export function interfaceFor(
     ShiftLeft: 'dodge',
     ShiftRight: 'dodge',
   }
+  const heldKeys = new Set([
+    'KeyW', 'KeyA', 'KeyS', 'KeyD',
+    'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown',
+    'ShiftLeft', 'ShiftRight',
+  ])
   onkeydown = (e) => {
-    if (paused() || e.repeat) return
+    // Browser/OS chords are not game input (Shift stays: dodge/drift).
+    if (e.ctrlKey || e.metaKey || e.altKey) return
+    if (e.repeat) {
+      // reset() (blur/menu/resize) clears `keys` under a still-held key;
+      // repeats re-register movement keys without re-firing actions.
+      if (!paused() && heldKeys.has(e.code)) keys.add(e.code)
+      return
+    }
+    if (paused()) return
     if (e.code === 'Escape' || e.code === 'KeyM') {
       e.preventDefault()
       open()

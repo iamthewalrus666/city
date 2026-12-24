@@ -1,4 +1,4 @@
-# ASTRA CITY 5.0.1　西宮北口駅
+# ASTRA CITY 5.0.2　西宮北口駅
 
 [ブラウザで遊ぶ](https://iamthewalrus666.github.io/city/)　WebGL 2 が必要です。PC でオフラインで遊ぶには [AstraCity.html](./AstraCity.html) をダウンロードしてブラウザで開いてください。画像、フォント、プログラムをこの1ファイルに収録しています。
 
@@ -116,7 +116,7 @@ Node.js 24 で `npm ci`、`npm run dev` の順に実行します。`npm run buil
 
 - npm run check で型を確認します。
 - npm run sim で駅の改札15通路、階段11本、エスカレーター7基、エレベーター8基、改札を閉じた時の動線、キックの命中と空振り、乗客12人の行動、駅員の通報、警察の追跡、港町の5チャレンジとガレージ等をテストします。
-- npm test でシミュレーションとPC・タッチ環境のブラウザテストを実行します。先にビルドしてください。Chromium は /usr/bin/chromium を使用します。別の場所では環境変数 CHROME に実行ファイルのパスを指定できます。
+- npm test でシミュレーションとPC・タッチ環境のブラウザテストを実行します。`pretest` が先に型確認とビルドを行うため、常に新しい `AstraCity.html` をテストします。ブラウザは Playwright 同梱の Chromium を使います（初回は `npx playwright install chromium`）。別の Chromium を使う場合は環境変数 CHROME に実行ファイルのパスを指定してください。push / pull request では GitHub Actions（`.github/workflows/ci.yml`）が同じ検証と、コミット済み `AstraCity.html` が再ビルド結果と一致することの確認を行います。長時間の journeys / tour は週次・手動の nightly workflow で実行します。
 - `node station-train-test.mjs` で開閉と乗降の判定、`node station-train-browser.mjs` でゲーム開始から階段、乗降、ホームに戻るまでを確認します。両方とも `npm test` に含まれます。
 - `npm run journeys` は7件の依頼と長距離の2コース、`npm run tour` は撮影8か所を、配布用HTMLのタイトル画面から操作して確認します。これらは長時間かかるため別に実行します。
 - `node station-layout-browser.mjs` はタッチ6サイズで全5タブと操作ボタン、`node station-continuity-browser.mjs` は主人公交代、競合する操作、確保、再読込をまたぐ共通のセーブを確認します。環境変数 `WEBKIT` は WebKit の実行ファイル、`LAYOUT_ENGINE=webkit` はタッチ用のエンジン指定、`PLAY_FILE=1` は対応ブラウザで単体HTMLを直接開く指定です。

@@ -4,7 +4,7 @@ const shots = process.env.SHOTS || 'scratch/incidents'
 mkdirSync(shots, { recursive: true })
 import assert from 'node:assert/strict'
 const browser = await chromium.launch({
-  executablePath: process.env.CHROME || '/usr/bin/chromium',
+  ...(process.env.CHROME ? { executablePath: process.env.CHROME } : {}),
   args: ['--no-sandbox', '--enable-unsafe-swiftshader'],
 })
 try {

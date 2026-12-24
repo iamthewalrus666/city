@@ -50,6 +50,7 @@ export class Race {
   index = 0
   splitNotice = ''
   private until = 0
+  private staminaBefore?: { sim: Station; stamina: number; exhausted: boolean }
   constructor(ledger: Ledger) {
     this.ledger = ledger
   }
@@ -80,11 +81,19 @@ export class Race {
     this.time = -3
     this.state = 'count'
     this.index = 1
+    // Snapshot stamina so cancelling cannot be used as a free refill.
+    this.staminaBefore = { sim, stamina: sim.stamina, exhausted: sim.exhausted }
     sim.recover(100)
     sim.onSound(470, 0.1)
     return true
   }
-  cancel() {
+  cancel(finished = false) {
+    if (!finished && this.staminaBefore) {
+      const { sim, stamina, exhausted } = this.staminaBefore
+      sim.stamina = stamina
+      sim.exhausted = exhausted
+    }
+    this.staminaBefore = undefined
     this.course = undefined
     this.index = this.time = this.until = 0
     this.track = []
@@ -166,11 +175,19 @@ export class Race {
     let receipt = ''
     if (record) {
       this.ledger.data.races[c.id] = { ms, splits: this.splits, track: this.track }
-      const pay = best ? 120 : ms <= c.gold * 1000 ? 800 : ms <= c.silver * 1000 ? 600 : 400
+      // Update reward scales with the improvement (¥20 per second, capped
+      // at ¥120) so inching a slow record down cannot out-earn a gold run.
+      const pay = best
+        ? Math.min(120, Math.floor((best.ms - ms) / 50))
+        : ms <= c.gold * 1000
+          ? 800
+          : ms <= c.silver * 1000
+            ? 600
+            : 400
       receipt =
         '　' + (best ? '自己ベスト更新' : '初完走') + ' ＋' + amount(this.ledger.credit(pay))
     } else receipt = '　ベスト ' + timeText(best.ms)
-    this.cancel()
+    this.cancel(true)
     sim.announce('完走　' + medal(c, ms) + '　' + timeText(ms) + receipt, 5.5)
     sim.onSound(1160, 0.36)
   }

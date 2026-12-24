@@ -18,7 +18,7 @@ const html = (
   raw.slice(0, found.index) + raw.slice(found.index).replace('.setPixelRatio(', '.setPixelRatio(0.85||')
 ).replace(/;([\w$]+)\.onSound=/, ';window.subject=$1;window.rend=' + found[1] + ';$1.onSound=')
 const browser = await chromium.launch({
-  executablePath: process.env.CHROME || '/usr/bin/chromium',
+  ...(process.env.CHROME ? { executablePath: process.env.CHROME } : {}),
   args: ['--no-sandbox', '--enable-unsafe-swiftshader'],
 })
 try {

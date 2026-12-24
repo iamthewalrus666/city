@@ -1036,13 +1036,14 @@
 }
 #route-search {
   display: grid;
-  grid-template-columns: minmax(72px, 35%) minmax(0, 1fr);
+  grid-template-columns: minmax(88px, 35%) minmax(0, 1fr);
   gap: 6px;
 }
 #route-search input {
   background: #0c2039;
   padding: 0 6px;
-  font: 500 13px system-ui;
+  /* 16px minimum: smaller text makes iOS Safari zoom on focus. */
+  font: 500 16px system-ui;
   user-select: text;
   touch-action: manipulation;
 }
@@ -1050,6 +1051,7 @@
   color: #bed5ec;
 }
 #route-search select {
+  font-size: 16px;
   appearance: none;
   -webkit-appearance: none;
   cursor: pointer;
@@ -1124,7 +1126,7 @@
     height: 35px;
   }
   #route-search input {
-    font-size: 12px;
+    font-size: 16px;
   }
   #route-summary {
     font-size: 11.5px;
@@ -1140,5 +1142,22 @@
   }
   #map-tools button:nth-last-child(-n + 2) {
     width: 28px;
+  }
+}
+
+/* Keyboard focus must be visible on every control, not only in the notes. */
+:focus-visible {
+  outline: 3px solid #ffd76a;
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+  button:hover {
+    transform: none !important;
   }
 }

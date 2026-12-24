@@ -26,8 +26,11 @@ export class FrameBudget {
     const ideal = 1000 / this.target
     this.frames = this.elapsed = 0
     const old = this.quality
-    this.pressure = mean > ideal * 1.22 ? this.pressure + 1 : 0
-    this.reserve = mean < ideal * 1.05 ? this.reserve + 1 : 0
+    // Narrow hysteresis: at 1.22 the budget never reacted to a steady
+    // 55 FPS (18ms vs 16.7ms ideal); 1.06/1.01 still needs two ~1s
+    // windows of pressure, so single spikes cannot drop quality.
+    this.pressure = mean > ideal * 1.06 ? this.pressure + 1 : 0
+    this.reserve = mean < ideal * 1.01 ? this.reserve + 1 : 0
     if (this.pressure >= 2) {
       this.quality = Math.max(0.6, old - 0.1)
       this.pressure = 0

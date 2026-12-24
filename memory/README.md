@@ -24,6 +24,8 @@
 - 4.1、4.2 改进触控、相机和寻路，增加本机性能显示、25 个选点、跨层路线与电梯优先。保存点为 `station-4x` 的 `cfc191b`。
 - 4.3、4.4 在独立分支 `station-4x-resume` 继续。毛束高光、步态、踢腿、乘客避让与明暗调整见[进度记录](./progress.md)。2 号线一节车厢可在停站时进入。4.4.0 已合入 `main` 并发布，提交 `f2cd3c5`。
 - 4.4.1 修正站员和警察无法被选为攻击目标的问题。出拳和踢腿按警察、站员、最近乘客的顺序选取可触及的对象。警察接近后有 0.32 秒反应时间，已起脚锁定警察时会等到命中判定。出拳和踢腿命中后分别使站员或警察停顿 0.75 秒和 1.05 秒。已经开始的报警计时不重置，警察恢复后继续追捕。
+- 5.0.0 扩大站前地图与街区（时计回廊、喷水庭、音乐广场），新增「駅ノート」五种玩法：街の依頼（7 件）、レース（3 赛道，含自己ベスト幽灵）、お店（20 店购物与徽章）、写真帳（8 个拍摄题材）、手配度（警察视野、躲藏与搜索）。案内图登记 56 个地点，可按名称/种类筛选、切楼层、缩放拖动。两位主人公共享同一存档（金钱、委托、纪录、物品、照片）。
+- 5.0.1 冲刺速度提升至 10 m/s（步行 4.3 m/s）：触控摇杆推到外周或长按箭头、PC 按 Shift 触发。
 
 ## 当前实现
 
@@ -39,10 +41,10 @@
 
 ## 文件与验证
 
-- `station.ts` 保存可行走区域、乘客行为和报警流程，`station-view.ts` 搭建车站并更新时钟和闸门，`station-people.ts` 负责角色与动作，`station-shapes.ts`、`station-light.ts` 和 `station-effects.ts` 分别负责造型、光照和击打效果，`station-ui.ts` 和 `station.css` 处理操作、视角和地图，`pad.ts` 供新旧地图共用。
+- `station.ts` 保存可行走区域、乘客行为和报警流程，`station-view.ts` 搭建车站并更新时钟和闸门，`station-people.ts` 负责角色与动作，`station-shapes.ts`、`station-light.ts` 和 `station-effects.ts` 分别负责造型、光照和击打效果，`station-ui.ts` 和 `station.css` 处理操作、视角和地图，`pad.ts` 供新旧地图共用。5.0 新增模块：`district.ts`/`district-view.ts`（站前街区与广场）、`station-atlas.ts`（56 地点案内图）、`station-routes.ts`/`station-guidance.ts`（跨层导航与箭头引导）、`station-play.ts`（駅ノート五种玩法的装配）、`station-jobs.ts`（街の依頼）、`station-race.ts`/`station-race-view.ts`（レース与幽灵）、`station-market.ts`/`station-market-view.ts`/`station-stock.ts`（お店、商品与徽章）、`station-photo-view.ts`/`station-scenes.ts`（写真帳与拍摄题材）、`station-search.ts`/`station-search-view.ts`（手配度、视野与躲藏）、`station-save.ts`（共享存档与校验）、`station-panels.ts`（招牌图集合批）、`station-performance.ts`（帧率预算与性能面板）、`station-motion.ts`（步态与脚步落点）。
 - `index.html` 与 `main.ts` 是入口。旧港町使用 `game.ts`、`ui.ts`、`style.css` 以及 `main.ts` 中原有的渲染逻辑。两张标题插画保存在 `public/`。
 - `station-train.ts` 集中定义 2 号线门位、通行范围、停站和自动返回。`station-train-view.ts` 绘制可进入车厢和站台门。调整位置或尺寸时，同步复查 `station-view.ts` 的站台和全列位置、`station-routes.ts` 的出入口与 `station-ui.ts` 的镜头和小地图。
-- 使用 Node 24。首次运行 `npm ci`，开发时用 `npm run dev`。执行 `npm run check`、`npm run build`、`npm test`。构建会刷新 `dist/` 和离线单文件 `AstraCity.html`。向 GitHub 更新源码时也要同步单文件。浏览器测试默认读取 /usr/bin/chromium，其他位置用 CHROME 环境变量指定。
+- 使用 Node 24。首次运行 `npm ci`，开发时用 `npm run dev`。执行 `npm run check`、`npm run build`、`npm test`。构建会刷新 `dist/` 和离线单文件 `AstraCity.html`。向 GitHub 更新源码时也要同步单文件。浏览器测试默认使用 Playwright 自带 Chromium（初回 `npx playwright install chromium`），其他位置用 CHROME 环境变量指定。`npm test` 的 pretest 会先做类型检查与构建；push/PR 由 GitHub Actions 跑完整门禁（含单文件与重建结果一致性校验），journeys/tour 在 nightly workflow。
 - `station-test.mjs` 从出生点验证 15 条通道往返、12 名乘客事件、警察跨闸追踪、26 个跨层设施（11 座楼梯、7 部扶梯、8 部电梯）、同站台各出口间的路线、站外与站内隔离和跨层追踪。关闸后的可走区域扫描以 0.2 和 0.25 游戏米为间距，二楼应有 4 个独立区域，一楼有 7 个。`station-browser.mjs` 检查选角、操作、进出站、重置和切换旧版。`movement-test.mjs` 在两张地图上各检查 4 个横竖屏尺寸，每种测 12 个触控角度。还检查第二根手指转视角时摇杆能否拖出边界并在取消后归中。额外的 `node webkit-pad-test.mjs` 使用 Playwright WebKit，检查 8 个方位按压和合成触摸事件下 24 个拖动角度。环境变量 WEBKIT 可指定可执行文件。未用实机 Safari 验证。
 - 修复过花坛内封闭空隙被当作可站立位置的问题。修改平面布局时应同时检查绘制、碰撞、地图和事件寻路。摇杆内圈以按下位置为起点，外圈即推即走。TouchEvent 按 identifier 追踪手指，PointerEvent 处理鼠标、笔和没有 touch 事件的环境。避免恢复固定中心导致偏心起手的方向偏差。
 

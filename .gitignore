@@ -4,8 +4,12 @@ dist/
 *.log
 .env
 .env.*
+!.env.example
 .DS_Store
 generated_images/
 scratch/
 shared/
 library-files/
+coverage/
+test-results/
+playwright-report/
