@@ -541,11 +541,18 @@ export function crowd(scene: T.Scene, sim: Station, hero: 'boy' | 'girl', shadow
     figure('police', 14),
   ]
   const stamp = shadow()
+  let overflowWarned = false
+  const warnOverflow = () => {
+    if (overflowWarned) return
+    overflowWarned = true
+    console.warn('station-people: instance batch capacity exceeded; extra parts skipped')
+  }
   const shades = new T.InstancedMesh(stamp.geometry, stamp.material, figures.length * 3)
   shades.instanceMatrix.setUsage(T.DynamicDrawUsage)
   shades.frustumCulled = false
   scene.add(shades)
   function shadeAt(x: number, y: number, z: number, w: number, d: number, angle: number) {
+    if (shades.count >= shades.instanceMatrix.count) return warnOverflow()
     stamp.rotation.set(-PI / 2, angle, 0, 'YXZ')
     stamp.position.set(x, y, z)
     stamp.scale.set(w, d, 1)
@@ -627,6 +634,10 @@ export function crowd(scene: T.Scene, sim: Station, hero: 'boy' | 'girl', shadow
           instances.set(p.geometry, batch)
         }
         const { mesh, tint, side } = batch
+        if (mesh.count >= mesh.instanceMatrix.count) {
+          warnOverflow()
+          continue
+        }
         const index = mesh.count++
         mesh.setMatrixAt(index, p.matrixWorld)
         mesh.setColorAt(index, c)

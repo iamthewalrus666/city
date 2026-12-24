@@ -1,0 +1,54 @@
+name: CI
+
+"on":
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Type check
+        run: npm run check
+      - name: Build single-file bundle
+        run: npm run build
+      - name: Committed bundle must match a fresh build
+        run: git diff --exit-code -- AstraCity.html
+      - name: Simulation tests
+        run: npm run sim
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Browser tests
+        run: |
+          node station-sprint-browser.mjs
+          node station-browser.mjs
+          node station-guide-browser.mjs
+          node station-atlas-browser.mjs
+          node station-jobs-browser.mjs
+          node station-race-browser.mjs
+          node station-market-browser.mjs
+          node station-photo-browser.mjs
+          node station-search-browser.mjs
+          node station-train-browser.mjs
+          node test.mjs
+          node mobile-test.mjs
+          node movement-test.mjs
+          node station-continuity-browser.mjs
+          node station-layout-browser.mjs
+      - name: Upload screenshots on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-test-screenshots
+          path: scratch/
+          if-no-files-found: ignore

@@ -1,0 +1,38 @@
+name: Nightly long tests
+
+"on":
+  workflow_dispatch:
+  schedule:
+    # Weekly, Monday 03:00 JST. The journey/tour suites are long, so they
+    # stay out of the per-push CI gate.
+    - cron: '0 18 * * 0'
+
+permissions:
+  contents: read
+
+jobs:
+  journeys:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - run: npm run build
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Errand journeys and long races
+        run: npm run journeys
+      - name: Photo tour
+        run: npm run tour
+      - name: Upload screenshots on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nightly-screenshots
+          path: scratch/
+          if-no-files-found: ignore

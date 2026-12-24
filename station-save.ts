@@ -8,6 +8,12 @@ export const validPhoto = (s: unknown): s is string =>
   s.startsWith('data:image/jpeg;base64,/9j/') &&
   /^[A-Za-z0-9+/]+={0,2}$/.test(s.slice(23))
 export const saveKey = 'astra.nishikita.private.v5'
+// Photos live under their own key (real localStorage only) so a quota failure
+// on bulky photo data cannot take money/jobs/records down with it. Corrupt or
+// future-version saves are copied to the backup key before being reset.
+export const photoKey = saveKey + '.photos'
+export const backupKey = saveKey + '.backup'
+const probeKey = saveKey + '.probe'
 export type Store = Pick<Storage, 'getItem' | 'setItem'>
 export const bounded = (n: unknown, max: number, fallback = 0) =>
   typeof n === 'number' && Number.isFinite(n) && n >= 0 ? Math.min(max, Math.floor(n)) : fallback
@@ -50,15 +56,28 @@ function races(raw: unknown) {
   }
   return valid
 }
-function load(raw: string | null) {
-  let saved
+function parseSaved(raw: string | null) {
   try {
-    saved = JSON.parse(raw || 'null')
-  } catch {}
-  if (saved?.version !== 1) saved = {}
+    const saved = JSON.parse(raw || 'null')
+    return saved?.version === 1 ? saved : undefined
+  } catch {
+    return undefined
+  }
+}
+function load(raw: string | null, photosRaw?: string | null) {
+  const saved = parseSaved(raw) ?? {}
   const bag: Record<string, number> = {}
   const photos: Record<string, string> = {}
-  for (const s of scenes) if (validPhoto(saved.photos?.[s.id])) photos[s.id] = saved.photos[s.id]
+  // Split photo storage wins; fall back to photos embedded in old saves.
+  let photoSource = saved.photos
+  if (photosRaw != null) {
+    try {
+      photoSource = JSON.parse(photosRaw)
+    } catch {
+      photoSource = undefined
+    }
+  }
+  for (const s of scenes) if (validPhoto(photoSource?.[s.id])) photos[s.id] = photoSource[s.id]
   let left = bagLimit
   for (const g of stock) {
     const qty = bounded(saved.bag?.[g.id], g.effect === 'food' ? left : 1)
@@ -83,10 +102,17 @@ function load(raw: string | null) {
   }
 }
 export type Progress = ReturnType<typeof load>
+const clone = (data: Progress): Progress => JSON.parse(JSON.stringify(data))
 export class Ledger {
   readonly data: Progress
   local = false
   private store?: Store
+  // True only for the real window.localStorage path. Injected stores (tests)
+  // keep the legacy single-key behaviour exactly.
+  private real = false
+  private lastRaw: string | null = null
+  private lastPhotosRaw: string | null = null
+  private base: Progress
   get pin() {
     return supply(this.data.worn)
   }
@@ -95,30 +121,145 @@ export class Ledger {
     return item?.effect === effect ? 1 + item.power / 100 : 1
   }
   constructor(store?: Store) {
-    let raw = null
+    let raw: string | null = null
+    let photosRaw: string | null = null
     try {
+      this.real = !store
       this.store = store ?? window.localStorage
       raw = this.store.getItem(saveKey)
+      if (this.real) photosRaw = this.store.getItem(photoKey)
       this.local = true
     } catch {
       this.store = undefined
+      this.real = false
     }
-    this.data = load(raw)
+    if (this.real && this.store && raw && !parseSaved(raw)) {
+      // Corrupt or future-version save: preserve the original before reset.
+      try {
+        if (!this.store.getItem(backupKey)) this.store.setItem(backupKey, raw)
+      } catch {}
+    }
+    this.data = load(raw, this.real ? photosRaw : undefined)
+    this.base = clone(this.data)
+    this.lastRaw = raw
+    this.lastPhotosRaw = photosRaw
+    if (this.real && this.store) {
+      // Probe writability up front so `local` is not a false promise.
+      try {
+        this.store.setItem(probeKey, '1')
+        ;(this.store as Storage).removeItem?.(probeKey)
+      } catch {
+        this.local = false
+      }
+      try {
+        window.addEventListener('storage', (e) => {
+          if (e.key === saveKey || e.key === photoKey) this.syncFromStorage()
+        })
+      } catch {}
+    }
+  }
+  // Re-read storage (another tab wrote) and fold it into `data` in place,
+  // keeping the object reference stable for existing holders.
+  syncFromStorage() {
+    if (!this.store) return
+    let raw: string | null
+    let photosRaw: string | null = null
+    try {
+      raw = this.store.getItem(saveKey)
+      if (this.real) photosRaw = this.store.getItem(photoKey)
+    } catch {
+      return
+    }
+    if (raw === this.lastRaw && photosRaw === this.lastPhotosRaw) return
+    const external = load(raw, this.real ? photosRaw : undefined)
+    Object.assign(this.data, this.merge(external))
+    this.base = clone(this.data)
+    this.lastRaw = raw
+    this.lastPhotosRaw = photosRaw
+  }
+  // Merge an external tab's state with unsaved local changes (diff vs base):
+  // money/bag/jobs move by local delta, records/photos/worn take whichever
+  // side changed. Result is re-sanitised through load() for caps/validity.
+  private merge(external: Progress): Progress {
+    const local = this.data
+    const base = this.base
+    const counts = (a: Record<string, number>, b: Record<string, number>, c: Record<string, number>) => {
+      const out: Record<string, number> = {}
+      for (const k of new Set([...Object.keys(a), ...Object.keys(b), ...Object.keys(c)])) {
+        const v = (c[k] ?? 0) + ((a[k] ?? 0) - (b[k] ?? 0))
+        if (v > 0) out[k] = v
+      }
+      return out
+    }
+    const pick = <T,>(a: Record<string, T>, b: Record<string, T>, c: Record<string, T>) => {
+      const out: Record<string, T> = { ...c }
+      for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
+        if (JSON.stringify(a[k]) !== JSON.stringify(b[k])) {
+          if (a[k] === undefined) delete out[k]
+          else out[k] = a[k]
+        }
+      }
+      return out
+    }
+    return load(
+      JSON.stringify({
+        version: 1,
+        money: Math.max(0, external.money + (local.money - base.money)),
+        races: pick(local.races, base.races, external.races),
+        photos: pick(local.photos, base.photos, external.photos),
+        bag: counts(local.bag, base.bag, external.bag),
+        worn: local.worn !== base.worn ? local.worn : external.worn,
+        jobs: counts(local.jobs, base.jobs, external.jobs),
+      }),
+    )
   }
   commit() {
     if (!this.store) return
+    // If another tab wrote since our last sync, merge instead of clobbering.
     try {
-      this.store.setItem(saveKey, JSON.stringify(this.data))
-      this.local = true
+      const raw = this.store.getItem(saveKey)
+      const photosRaw = this.real ? this.store.getItem(photoKey) : null
+      if (raw !== this.lastRaw || photosRaw !== this.lastPhotosRaw) {
+        const external = load(raw, this.real ? photosRaw : undefined)
+        Object.assign(this.data, this.merge(external))
+        // Rebase so a failed write + retry does not apply the delta twice.
+        this.base = clone(external)
+      }
+    } catch {}
+    try {
+      if (this.real) {
+        // Progress first, photos second: a photo quota failure must not
+        // lose money/jobs/records.
+        const { photos, ...progress } = this.data
+        const raw = JSON.stringify(progress)
+        this.store.setItem(saveKey, raw)
+        this.lastRaw = raw
+        this.local = true
+        try {
+          const photosRaw = JSON.stringify(photos)
+          this.store.setItem(photoKey, photosRaw)
+          this.lastPhotosRaw = photosRaw
+        } catch {
+          this.local = false
+        }
+      } else {
+        const raw = JSON.stringify(this.data)
+        this.store.setItem(saveKey, raw)
+        this.lastRaw = raw
+        this.local = true
+      }
+      this.base = clone(this.data)
     } catch {
       this.local = false
     }
   }
   credit(yen: number) {
+    if (!Number.isFinite(yen)) return 0
     const before = this.data.money
-    this.data.money = bounded(before + Math.trunc(yen), 9999999)
+    const after = Math.max(0, Math.min(9999999, before + Math.trunc(yen)))
+    this.data.money = after
     this.commit()
-    return this.data.money - before
+    return after - before
   }
   print(subject: Subject, jpeg: string) {
     if (!scenes.includes(subject) || !validPhoto(jpeg)) return

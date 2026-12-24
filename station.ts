@@ -697,6 +697,10 @@ export class Station {
   impact?: ReturnType<typeof worldPoint>
   impactTime = 0
   arrestTime = 0
+  // Consecutive hits on the same responder within a short window. The
+  // first hit keeps its full stun; repeats decay below the punch cooldown
+  // so spamming attacks can delay staff/police but never freeze them.
+  private stunChain = new WeakMap<Person, { count: number; at: number }>()
   search = new Search({ lower, clear: cameraClear, line })
   get canHide() {
     return (
@@ -840,7 +844,17 @@ export class Station {
     this.search.hit(this.player)
     this.player.yaw = atan2(this.player.x - n.x, this.player.z - n.z)
     const responder = n === this.staff || n === this.officer
-    n.hit = responder ? (leg ? 1.05 : 0.75) : leg ? 1.9 : 1.6
+    let chain = 1
+    if (responder) {
+      const prev = this.stunChain.get(n)
+      chain = prev && this.time - prev.at <= 2.5 ? prev.count + 1 : 1
+      this.stunChain.set(n, { count: chain, at: this.time })
+    }
+    n.hit = responder
+      ? max(0.12, (leg ? 1.05 : 0.75) * 0.55 ** (chain - 1))
+      : leg
+        ? 1.9
+        : 1.6
     n.phone = false
     this.impact = worldPoint(n)
     this.impact.y += n.role === 'seat' ? 1.05 : 1.24
@@ -850,7 +864,11 @@ export class Station {
     if (responder) {
       n.walk = 0
       n.yaw = atan2(n.x - this.player.x, n.z - this.player.z)
-      if (n === this.officer) this.arrestTime = 0
+      // Only the first hit in a chain fully resets the arrest timer.
+      // Repeats merely shave it, so the gaps between decayed stuns let
+      // the timer reach the capture threshold despite continued punching.
+      if (n === this.officer)
+        this.arrestTime = chain === 1 ? 0 : max(0, this.arrestTime - 0.05)
       this.announce(n === this.officer ? '警察官がひるんだ' : '駅員がひるんだ', n.hit)
       return
     }
@@ -1010,12 +1028,13 @@ export class Station {
       const a = worldPoint(o),
         b = worldPoint(player)
       const near = Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) < 1.2
+      // Mirror canHit exactly (same flight on stairs, same 0.04 line
+      // radius on the flat): anywhere the player can land a punch, the
+      // officer can also make the arrest, and nowhere else.
       const touching =
         near &&
         !inCoach(player) &&
-        (player.stair || o.stair
-          ? !player.stair || !o.stair || player.stair === o.stair
-          : line(o, player, 0.08))
+        (player.stair || o.stair ? player.stair === o.stair : line(o, player, 0.04))
       // Give the player time to react and let an ongoing kick reach contact.
       this.arrestTime = touching ? this.arrestTime + dt : 0
       if (this.arrestTime >= 0.32 && this.kickTarget !== o) {
@@ -1027,6 +1046,15 @@ export class Station {
     } else if (this.phase === 'caught' && this.timer <= 0) this.reset()
   }
   step(dt: number, forward: number, side: number, sprint = false, recovery = 1) {
+    // Movement uses destination-only collision tests, so a single large
+    // step (sprint at dt=0.15 moves 1.5 m) could jump clean over a wall
+    // or gate divider. Subdivide here instead of trusting every caller,
+    // and clamp pathological frame gaps rather than spiralling.
+    const total = min(max(dt, 0), 0.25)
+    const steps = max(1, Math.ceil(total / (1 / 60)))
+    for (let i = 0; i < steps; i++) this.stepOnce(total / steps, forward, side, sprint, recovery)
+  }
+  private stepOnce(dt: number, forward: number, side: number, sprint = false, recovery = 1) {
     if (forward || side) this.unhide()
     this.time += dt
     const trainEvent = this.train.advance(dt, this.player)
@@ -1063,6 +1091,11 @@ export class Station {
         )
       }
       if (n && this.canHit(n, 1.76)) this.hit(n, true)
+      else if (n && n === this.officer)
+        // A whiffed kick at the officer must not hand back a fully
+        // charged arrest timer: cap it at half the capture threshold
+        // so there is always a reaction window after the miss.
+        this.arrestTime = min(this.arrestTime, 0.16)
     }
     if (this.phase === 'caught') {
       this.incident(dt)

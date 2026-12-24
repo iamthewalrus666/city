@@ -5,7 +5,7 @@ export async function verify(mobile) {
   const shots = process.env.SHOTS || 'scratch/classic'
   mkdirSync(shots, { recursive: true })
   const browser = await chromium.launch({
-    executablePath: process.env.CHROME || '/usr/bin/chromium',
+    ...(process.env.CHROME ? { executablePath: process.env.CHROME } : {}),
     args: ['--no-sandbox', '--enable-unsafe-swiftshader'],
   })
   try {

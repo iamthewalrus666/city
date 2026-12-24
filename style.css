@@ -596,3 +596,19 @@ body > canvas {
     gap: 1px;
   }
 }
+
+:focus-visible {
+  outline: 3px solid #ffd76a;
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+  button:hover {
+    transform: none !important;
+  }
+}

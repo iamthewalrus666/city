@@ -9,7 +9,7 @@ const shots = process.env.SHOTS || 'scratch/train'
 const version = JSON.parse(readFileSync('package.json', 'utf8')).version
 mkdirSync(shots, { recursive: true })
 const browser = await chromium.launch({
-  executablePath: process.env.CHROME || '/usr/bin/chromium',
+  ...(process.env.CHROME ? { executablePath: process.env.CHROME } : {}),
   args: ['--no-sandbox', '--enable-unsafe-swiftshader'],
 })
 try {

@@ -47,10 +47,17 @@ function ease(t: number) {
   return x * x * (3 - 2 * x)
 }
 
+// Standing in the doorway freezes departure, but not forever: after a
+// generous continuous hold the player is guided back to the platform
+// exactly like a passenger who stayed aboard. The limit sits above the
+// ~47 s hold the timetable tests exercise on purpose.
+export const doorwayHoldLimit = 60
+
 export class TrainStop {
   clock = 11
   held = false
   returning = false
+  private heldFor = 0
   get offset() {
     return serviceOffset(this.clock)
   }
@@ -102,22 +109,32 @@ export class TrainStop {
     this.held = false
     if (prev <= timetable.close && next >= timetable.close) {
       if (this.returning) {
+        this.heldFor = 0
         if (p.z < landing2.z - 0.001) return
         this.returning = false
         this.clock = next
         return 'returned'
       }
       if (inDoorway(p)) {
+        this.heldFor += dt
+        if (this.heldFor >= doorwayHoldLimit) {
+          this.heldFor = 0
+          this.held = false
+          this.clock = timetable.close
+          this.returning = true
+          return 'return'
+        }
         this.held = true
         this.clock = timetable.close
         return
       }
+      this.heldFor = 0
       if (aboard(p)) {
         this.clock = timetable.close
         this.returning = true
         return 'return'
       }
-    }
+    } else this.heldFor = 0
     this.clock = next % timetable.cycle
     if (prev < timetable.open && next >= timetable.open) return 'opened'
     if (prev < timetable.warn && next >= timetable.warn) return 'warning'

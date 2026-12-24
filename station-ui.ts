@@ -69,7 +69,9 @@ import { actionEffects } from './station-effects'
 import { crowd } from './station-people'
 import { aboard, car, inCoach, inDoorway, timetable } from './station-train'
 const $ = (id: string) => document.getElementById(id)!
-const mobile = navigator.maxTouchPoints > 0 || matchMedia('(pointer:coarse)').matches
+// Coarse primary pointer only: touchscreen laptops keep desktop controls.
+const mobile = matchMedia('(pointer:coarse)').matches
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
 const { cos, sin, min, max, abs, PI } = Math
 type Sound = (frequency: number, seconds?: number) => void
 export function initStation(tone: Sound) {
@@ -161,7 +163,10 @@ export function initStation(tone: Sound) {
       camera.updateProjectionMatrix()
     }
     onresize = () => {
-      release()
+      // Do not release() here: a toolbar show/hide resize must not kill a
+      // held key or thumb. The pad re-anchors on resize and movement-key
+      // repeats re-register in onkeydown; only the camera drag is dropped.
+      view = -1
       resize()
       budget.reset()
       meter.reset()
@@ -255,14 +260,34 @@ export function initStation(tone: Sound) {
     }
     $('punch').onpointerdown = (e) => {
       e.preventDefault()
-      if (!full) sim.strike()
+      if (!full && !dialog.open) sim.strike()
     }
     $('kick').onpointerdown = (e) => {
       e.preventDefault()
       if (!full && !dialog.open) sim.startKick()
     }
+    const heldKeys = new Set([
+      'KeyW', 'KeyA', 'KeyS', 'KeyD',
+      'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown',
+      'ShiftLeft', 'ShiftRight',
+    ])
     onkeydown = (e) => {
-      if (e.repeat || dialog.open || e.isComposing) return
+      // Browser/OS chords (Ctrl+F, Cmd+M, ...) are not game input.
+      if (e.ctrlKey || e.metaKey || e.altKey) return
+      if (e.repeat) {
+        // A resize/pause may have cleared `keys` while the key stayed down;
+        // repeats are how a still-held movement key comes back.
+        if (
+          heldKeys.has(e.code) &&
+          !dialog.open &&
+          !full &&
+          !(e.target instanceof HTMLInputElement) &&
+          !(e.target instanceof HTMLSelectElement)
+        )
+          keys.add(e.code)
+        return
+      }
+      if (dialog.open || e.isComposing) return
       if (!full && play.key(e)) return
       if (
         full &&
@@ -454,7 +479,8 @@ export function initStation(tone: Sound) {
         center.z + cos(angle) * arm,
       )
       camera.lookAt(center.x, center.y + at + rise, center.z)
-      if (sim.flash > 0) camera.position.y += sin(sim.time * 160) * sim.flash * 0.26
+      if (sim.flash > 0 && !reducedMotion)
+        camera.position.y += sin(sim.time * 160) * sim.flash * 0.26
       if (sim.time - lastMap > 0.06 || sim.time < lastMap || lastMap < 0) {
         map(plan, sim, false, navigation.guide)
         lastMap = sim.time

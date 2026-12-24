@@ -32,7 +32,7 @@ await playtest(
       await shot(repeat ? 'gold' : 'silver')
       console.log(await p.textContent('#news'))
       assert.match(await p.innerText('#news'), repeat ? /完走.*金.*更新/ : /完走.*銀/)
-      assert.equal(await p.innerText('#note-balance'), repeat ? '¥1,370' : '¥1,250')
+      assert.equal(await p.innerText('#note-balance'), repeat ? '¥1,351' : '¥1,250')
       if (!repeat) await start()
     }
   },

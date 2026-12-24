@@ -10,6 +10,12 @@ export function bindPad(stick: HTMLElement, outerSprint = false) {
     sprint = false,
     axisX = 0,
     axisY = 0
+  // Last contact point and the origin's offset from the stick centre, so a
+  // resize (mobile toolbar show/hide) can re-anchor instead of dropping input.
+  let lastX = 0,
+    lastY = 0,
+    offsetX = 0,
+    offsetY = 0
   stick.classList.add('thumbpad')
   for (let i = 0; i < 8; i++) {
     const mark = document.createElement('span')
@@ -24,6 +30,8 @@ export function bindPad(stick: HTMLElement, outerSprint = false) {
     stick.classList.remove('held')
   }
   function move(p: Contact) {
+    lastX = p.clientX
+    lastY = p.clientY
     const dx = p.clientX - originX,
       dy = p.clientY - originY
     const length = Math.hypot(dx, dy)
@@ -49,8 +57,23 @@ export function bindPad(stick: HTMLElement, outerSprint = false) {
     const ring = Math.hypot(p.clientX - cx, p.clientY - cy) >= width * (outerSprint ? 0.24 : 0.32)
     originX = ring ? cx : p.clientX
     originY = ring ? cy : p.clientY
+    offsetX = originX - cx
+    offsetY = originY - cy
     stick.classList.add('held')
     move(p)
+  }
+  function reanchor() {
+    if (pointer === null && touch === null) return
+    const r = stick.getBoundingClientRect()
+    if (!r.width) return
+    const scale = width ? r.width / width : 1
+    radius = (Math.min(stick.clientWidth, stick.clientHeight) - knob.offsetWidth) / 2
+    width = r.width
+    originX = r.left + r.width / 2 + offsetX * scale
+    originY = r.top + r.height / 2 + offsetY * scale
+    offsetX *= scale
+    offsetY *= scale
+    move({ clientX: lastX, clientY: lastY })
   }
 
   // Track the original finger. Safari may lose pointer capture during a second touch.
@@ -105,7 +128,7 @@ export function bindPad(stick: HTMLElement, outerSprint = false) {
   window.addEventListener('blur', clear)
   window.addEventListener('pagehide', clear)
   window.addEventListener('orientationchange', clear)
-  window.addEventListener('resize', clear)
+  window.addEventListener('resize', reanchor)
   document.addEventListener('visibilitychange', clear)
   stick.oncontextmenu = (e) => e.preventDefault()
   return {

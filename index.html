@@ -8,7 +8,7 @@
     // Branch-based GitHub Pages serves source files directly. Open the bundled game there.
     if (location.hostname.endsWith('.github.io') && /\/(?:index\.html)?$/.test(location.pathname)) {
       const game = new URL('./AstraCity.html' + location.search, location.href)
-      game.searchParams.set('v', '5.0.1')
+      game.searchParams.set('v', '5.0.2')
       location.replace(game.href + location.hash)
     }
   </script>
@@ -370,7 +370,7 @@
           </svg>
         </button>
       </div>
-      <div class="edition">Ver. 5.0.1</div>
+      <div class="edition">Ver. 5.0.2</div>
       <button id="classic">旧版の港町へ　↗</button>
     </section>
     <section id="concourse" hidden>

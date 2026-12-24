@@ -9,7 +9,7 @@ const wk = !!process.env.WEBKIT
 const b = wk
   ? await webkit.launch({ executablePath: process.env.WEBKIT })
   : await chromium.launch({
-      executablePath: process.env.CHROME || '/usr/bin/chromium',
+      ...(process.env.CHROME ? { executablePath: process.env.CHROME } : {}),
       args: ['--no-sandbox', '--enable-unsafe-swiftshader'],
     })
 try {

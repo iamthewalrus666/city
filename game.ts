@@ -37,6 +37,7 @@ export const models = [
 ]
 export const colors = [0x185af6, 0xe62740, 0x19b9a0, 0xffb218, 0xf3f3ff, 0x492282]
 export const fresh = () => ({
+  version: 1,
   money: 300,
   owned: [0],
   selected: 0,
@@ -46,21 +47,45 @@ export const fresh = () => ({
 })
 export type Profile = ReturnType<typeof fresh>
 export const slot = 'astra.v2'
+// Sanitise every field; pre-version saves (no `version`) are migrated by
+// cleaning rather than discarded.
 export function loadProfile(): Profile {
+  const base = fresh()
   try {
     const data = JSON.parse(localStorage.getItem(slot) || 'null')
-    if (
-      data &&
-      Number.isFinite(data.money) &&
-      Array.isArray(data.owned) &&
-      data.owned.includes(data.selected) &&
-      models[data.selected] &&
-      data.paints?.length === 3 &&
-      data.best
-    )
-      return { ...fresh(), ...data }
+    if (!data || typeof data !== 'object') return base
+    const index = (v: unknown, n: number) =>
+      typeof v === 'number' && Number.isInteger(v) && v >= 0 && v < n ? v : undefined
+    const owned: number[] = []
+    if (Array.isArray(data.owned))
+      for (const v of data.owned) {
+        const i = index(v, models.length)
+        if (i !== undefined && !owned.includes(i)) owned.push(i)
+      }
+    if (!owned.length) owned.push(0)
+    const selected = index(data.selected, models.length)
+    const best: Partial<Record<Mode, number>> = {}
+    if (data.best && typeof data.best === 'object')
+      for (const job of Object.keys(jobs) as Mode[]) {
+        const v = data.best[job]
+        if (typeof v === 'number' && Number.isFinite(v) && v >= 0) best[job] = v
+      }
+    return {
+      version: 1,
+      money:
+        typeof data.money === 'number' && Number.isFinite(data.money)
+          ? Math.max(0, Math.min(9999999, Math.trunc(data.money)))
+          : base.money,
+      owned,
+      selected: selected !== undefined && owned.includes(selected) ? selected : owned[0],
+      paints: models.map(
+        (_, i) => index(Array.isArray(data.paints) ? data.paints[i] : undefined, colors.length) ?? base.paints[i],
+      ),
+      best,
+      audio: typeof data.audio === 'boolean' ? data.audio : base.audio,
+    }
   } catch {}
-  return fresh()
+  return base
 }
 export function saveProfile(profile: Profile) {
   try {
@@ -71,7 +96,11 @@ export function saveProfile(profile: Profile) {
   }
 }
 export const recordText = (job: Mode, value?: number) =>
-  value === undefined ? '未記録' : job === 'drift' ? value + ' pt' : value.toFixed(2) + ' 秒'
+  typeof value !== 'number' || !Number.isFinite(value) || value < 0
+    ? '未記録'
+    : job === 'drift'
+      ? value + ' pt'
+      : value.toFixed(2) + ' 秒'
 export type Control = { forward: number; side: number; drift: boolean }
 const clamp = (a: number, l: number, h: number) => max(l, min(h, a))
 const street = (v: number) => clamp(round(v / 50) * 50, -250, 250)
@@ -888,7 +917,16 @@ export class Game {
       return
     }
     if (!this.heat && this.mode === 'free') this.hp = min(100, this.hp + dt)
-    if (this.mode === 'delivery' && this.ride === this.red && !this.heat && distance(this, port) < 7) {
+    if (this.mode === 'delivery' && this.red.hp <= 0) {
+      // Whoever wrecked the red car, the delivery cannot soft-lock.
+      this.mode = 'free'
+      this.say('納車失敗　メニューから再挑戦', 4)
+    } else if (
+      this.mode === 'delivery' &&
+      this.ride === this.red &&
+      !this.heat &&
+      distance(this, port) < 7
+    ) {
       this.finish(this.elapsed, 350)
     } else if (this.mode === 'fight' && this.people.every((n) => n.hp <= 0)) {
       this.finish(this.elapsed, 250)
@@ -910,7 +948,7 @@ export class Game {
         p.money -= models[value].cost
         p.owned.push(value)
       }
-      if (value !== p.selected) c.hp = 100
+      // Switching cars keeps the damage; repair is the only way back to 100.
       c.model = p.selected = value
       c.paint = p.paints[value]
     } else if (action === 'paint') {
@@ -918,7 +956,7 @@ export class Game {
       c.paint = p.paints[p.selected] = value
     } else if (action === 'repair') {
       if (c.hp === 100) return false
-      p.money -= min(50, p.money)
+      p.money -= min(50, max(0, p.money))
       c.hp = 100
     } else return false
     this.onSave()
