@@ -29,22 +29,34 @@ jobs:
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
       - name: Browser tests
+        # Each suite runs on its own so a failure names the suite, and a
+        # failed suite gets exactly one retry: software-rendered browser
+        # timing flakes occasionally (identical tree passed on the fix
+        # branch, failed on main, 2026-12-25). A suite that only passes
+        # on retry still leaves a warning annotation, so flakes stay
+        # visible instead of being silently absorbed; a suite that
+        # fails twice fails the job.
         run: |
-          node station-sprint-browser.mjs
-          node station-browser.mjs
-          node station-guide-browser.mjs
-          node station-atlas-browser.mjs
-          node station-jobs-browser.mjs
-          node station-race-browser.mjs
-          node station-market-browser.mjs
-          node station-photo-browser.mjs
-          node station-search-browser.mjs
-          node station-train-browser.mjs
-          node test.mjs
-          node mobile-test.mjs
-          node movement-test.mjs
-          node station-continuity-browser.mjs
-          node station-layout-browser.mjs
+          flaky=""
+          for t in station-sprint-browser station-browser station-guide-browser \
+                   station-atlas-browser station-jobs-browser station-race-browser \
+                   station-market-browser station-photo-browser station-search-browser \
+                   station-train-browser test mobile-test movement-test \
+                   station-continuity-browser station-layout-browser; do
+            echo "::group::$t"
+            if node "$t.mjs"; then
+              echo "::endgroup::"
+            else
+              echo "::endgroup::"
+              echo "::warning title=Flaky browser test::$t failed once, retrying"
+              flaky="$flaky $t"
+              node "$t.mjs"
+            fi
+          done
+          if [ -n "$flaky" ]; then
+            echo "::warning title=Flaky browser tests passed on retry::$flaky"
+            echo "Passed only on retry:$flaky" >> "$GITHUB_STEP_SUMMARY"
+          fi
       - name: Upload screenshots on failure
         if: failure()
         uses: actions/upload-artifact@v4
