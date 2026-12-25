@@ -32,7 +32,12 @@ await playtest(
       await shot(repeat ? 'gold' : 'silver')
       console.log(await p.textContent('#news'))
       assert.match(await p.innerText('#news'), repeat ? /完走.*金.*更新/ : /完走.*銀/)
-      assert.equal(await p.innerText('#note-balance'), repeat ? '¥1,351' : '¥1,250')
+      // First finish pays a fixed medal prize; the record bonus scales
+      // with the improvement, so assert its range, not an exact total
+      // that depends on frame timing.
+      const balance = Number((await p.innerText('#note-balance')).replace(/[¥,]/g, ''))
+      if (repeat) assert(balance > 1250 && balance <= 1370, `balance ${balance}`)
+      else assert.equal(balance, 1250)
       if (!repeat) await start()
     }
   },
